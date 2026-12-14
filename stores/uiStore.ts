@@ -20,10 +20,14 @@ export const useUIStore = create<UIState>()(
   persist(
     (set) => ({
       enableHeaderAutoHide: true,          // 預設開啟
-      aiMode: AIMode.HighPerformance,             // 預設模式保持一致
+      aiMode: AIMode.HighPerformance,      // 預設模式保持一致
+      showPlayerClock: true,               // 預設開啟右上角時間顯示（可依需求改 false）
       toggleHeaderAutoHide: () =>
         set((state) => ({ enableHeaderAutoHide: !state.enableHeaderAutoHide })),
       setAIMode: (mode: AIMode) => set({ aiMode: mode }),
+      togglePlayerClock: () =>
+        set((state) => ({ showPlayerClock: !state.showPlayerClock })),
+      setShowPlayerClock: (show: boolean) => set({ showPlayerClock: show }),
     }),
     {
       name: 'ui-storage',
@@ -34,6 +38,7 @@ export const useUIStore = create<UIState>()(
       partialize: (state) => ({
         enableHeaderAutoHide: state.enableHeaderAutoHide,
         aiMode: state.aiMode,
+        showPlayerClock: state.showPlayerClock,
       }),
     }
   )
