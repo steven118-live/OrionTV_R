@@ -1,9 +1,11 @@
 // components/PlayerClock.tsx
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 export const PlayerClock = () => {
   const [timeStr, setTimeStr] = useState('');
+  const { width } = useWindowDimensions();
+  const isCompact = width < 768;
 
   useEffect(() => {
     const updateTime = () => {
@@ -21,8 +23,21 @@ export const PlayerClock = () => {
   if (!timeStr) return null;
 
   return (
-    <View style={styles.clockContainer} pointerEvents="none">
-      <Text style={styles.clockText}>{timeStr}</Text>
+    <View
+      style={[
+        styles.clockContainer,
+        {
+          top: isCompact ? 16 : 32,
+          right: isCompact ? 20 : 48,
+          paddingHorizontal: isCompact ? 10 : 14,
+          paddingVertical: isCompact ? 4 : 6,
+        },
+      ]}
+      pointerEvents="none"
+    >
+      <Text style={[styles.clockText, { fontSize: isCompact ? 16 : 24 }]}>
+        {timeStr}
+      </Text>
     </View>
   );
 };
@@ -30,17 +45,12 @@ export const PlayerClock = () => {
 const styles = StyleSheet.create({
   clockContainer: {
     position: 'absolute',
-    top: 32,
-    right: 48,
     backgroundColor: 'rgba(0, 0, 0, 0.55)',
-    paddingHorizontal: 14,
-    paddingVertical: 6,
     borderRadius: 8,
     zIndex: 999,
   },
   clockText: {
     color: '#FFFFFF',
-    fontSize: 24,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
