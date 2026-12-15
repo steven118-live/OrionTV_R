@@ -2,25 +2,40 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-export const PlayerClock = () => {
-  const [timeStr, setTimeStr] = useState('');
+function getFormattedTime() {
+  const now = new Date();
+  const hours = String(now.getHours()).padStart(2, '0');
+  const minutes = String(now.getMinutes()).padStart(2, '0');
+  return `${hours}:${minutes}`;
+}
+
+export const PlayerClock = React.memo(() => {
+  const [timeStr, setTimeStr] = useState<string>(() => getFormattedTime());
   const { width } = useWindowDimensions();
   const isCompact = width < 768;
 
   useEffect(() => {
-    const updateTime = () => {
-      const now = new Date();
-      const hours = String(now.getHours()).padStart(2, '0');
-      const minutes = String(now.getMinutes()).padStart(2, '0');
-      setTimeStr(`${hours}:${minutes}`);
+    setTimeStr(getFormattedTime());
+
+    let intervalId: ReturnType<typeof setInterval> | null = null;
+    const now = new Date();
+    const msUntilNextMinute =
+      (60 - now.getSeconds()) * 1000 - now.getMilliseconds();
+
+    const timeoutId = setTimeout(() => {
+      setTimeStr(getFormattedTime());
+      intervalId = setInterval(() => {
+        setTimeStr(getFormattedTime());
+      }, 60000);
+    }, Math.max(0, msUntilNextMinute));
+
+    return () => {
+      clearTimeout(timeoutId);
+      if (intervalId) {
+        clearInterval(intervalId);
+      }
     };
-
-    updateTime();
-    const timer = setInterval(updateTime, 1000);
-    return () => clearInterval(timer);
   }, []);
-
-  if (!timeStr) return null;
 
   return (
     <View
@@ -40,7 +55,7 @@ export const PlayerClock = () => {
       </Text>
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   clockContainer: {
