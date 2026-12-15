@@ -1,5 +1,5 @@
 import React from "react";
-import { View, Text, StyleSheet, Pressable } from "react-native";
+import { View, Text, StyleSheet, Pressable, useWindowDimensions } from "react-native";
 import { Pause, Play, SkipForward, List, Tv, ArrowDownToDot, ArrowUpFromDot, Gauge } from "lucide-react-native";
 import { ThemedText } from "@/components/ThemedText";
 import { MediaButton } from "@/components/MediaButton";
@@ -14,6 +14,9 @@ interface PlayerControlsProps {
 }
 
 export const PlayerControls: React.FC<PlayerControlsProps> = ({ showControls, setShowControls }) => {
+  const { width } = useWindowDimensions();
+  const isCompact = width < 850; // 手機與多數平板橫向寬度下適度縮小間距與左右安全邊距
+
   const {
     currentEpisodeIndex,
     episodes,
@@ -57,10 +60,23 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({ showControls, se
     }
   };
 
+  const iconSize = isCompact ? 20 : 24;
+
   return (
-    <View style={styles.controlsOverlay}>
+    <View
+      style={[
+        styles.controlsOverlay,
+        {
+          paddingHorizontal: isCompact ? 32 : 20,
+          paddingVertical: isCompact ? 14 : 20,
+        },
+      ]}
+    >
       <View style={styles.topControls}>
-        <Text style={styles.controlTitle}>
+        <Text
+          style={[styles.controlTitle, isCompact && { fontSize: 14 }]}
+          numberOfLines={1}
+        >
           {videoTitle} {currentEpisodeTitle ? `- ${currentEpisodeTitle}` : ""}{" "}
           {currentSourceName ? `(${currentSourceName})` : ""}
         </Text>
@@ -80,43 +96,51 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({ showControls, se
           <Pressable style={styles.progressBarTouchable} />
         </View>
 
-        <ThemedText style={{ color: "white", marginTop: 5 }}>
+        <ThemedText style={{ color: "white", marginTop: 5, fontSize: isCompact ? 12 : 14 }}>
           {status?.isLoaded
             ? `${formatTime(status.positionMillis)} / ${formatTime(status.durationMillis || 0)}`
             : "00:00 / 00:00"}
         </ThemedText>
 
-        <View style={styles.bottomControls}>
+        <View
+          style={[
+            styles.bottomControls,
+            {
+              gap: isCompact ? 6 : 10,
+              marginTop: isCompact ? 10 : 15,
+            },
+          ]}
+        >
           <MediaButton onPress={setIntroEndTime} timeLabel={introEndTime ? formatTime(introEndTime) : undefined}>
-            <ArrowDownToDot color="white" size={24} />
+            <ArrowDownToDot color="white" size={iconSize} />
           </MediaButton>
 
           <MediaButton onPress={togglePlayPause} hasTVPreferredFocus={showControls}>
             {status?.isLoaded && status.isPlaying ? (
-              <Pause color="white" size={24} />
+              <Pause color="white" size={iconSize} />
             ) : (
-              <Play color="white" size={24} />
+              <Play color="white" size={iconSize} />
             )}
           </MediaButton>
 
           <MediaButton onPress={onPlayNextEpisode} disabled={!hasNextEpisode}>
-            <SkipForward color={hasNextEpisode ? "white" : "#666"} size={24} />
+            <SkipForward color={hasNextEpisode ? "white" : "#666"} size={iconSize} />
           </MediaButton>
 
           <MediaButton onPress={setOutroStartTime} timeLabel={outroStartTime ? formatTime(outroStartTime) : undefined}>
-            <ArrowUpFromDot color="white" size={24} />
+            <ArrowUpFromDot color="white" size={iconSize} />
           </MediaButton>
 
           <MediaButton onPress={() => setShowEpisodeModal(true)}>
-            <List color="white" size={24} />
+            <List color="white" size={iconSize} />
           </MediaButton>
 
           <MediaButton onPress={() => setShowSpeedModal(true)} timeLabel={playbackRate !== 1.0 ? `${playbackRate}x` : undefined}>
-            <Gauge color="white" size={24} />
+            <Gauge color="white" size={iconSize} />
           </MediaButton>
 
           <MediaButton onPress={() => setShowSourceModal(true)}>
-            <Tv color="white" size={24} />
+            <Tv color="white" size={iconSize} />
           </MediaButton>
         </View>
       </View>

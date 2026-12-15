@@ -1,4 +1,5 @@
 import { useCallback, RefObject, useMemo } from 'react';
+import { useWindowDimensions } from 'react-native';
 import { Video, ResizeMode } from 'expo-av';
 import Toast from 'react-native-toast-message';
 import usePlayerStore from '@/stores/playerStore';
@@ -24,7 +25,9 @@ export const useVideoHandlers = ({
   deviceType,
   detail,
 }: UseVideoHandlersProps) => {
-  
+  const { width, height } = useWindowDimensions();
+  const isLandscape = width > height;
+
   const onLoad = useCallback(async () => {
     console.info(`[PERF] Video onLoad - video ready to play`);
     
@@ -109,7 +112,7 @@ export const useVideoHandlers = ({
     onLoad,
     onLoadStart,
     onError,
-    useNativeControls: deviceType !== 'tv',
+    useNativeControls: deviceType !== 'tv' && !isLandscape,
     shouldPlay: true,
   }), [
     currentEpisode?.url,
@@ -120,6 +123,7 @@ export const useVideoHandlers = ({
     onLoadStart,
     onError,
     deviceType,
+    isLandscape,
   ]);
 
   return {
