@@ -9,7 +9,8 @@ export const UPDATE_CONFIG = {
 
   // 官方 OrionTV 的版本來源
   ORIONTV_ORG_GITHUB_RAW_URL:
-    `https://ghfast.top/https://raw.githubusercontent.com/orion-lib/OrionTV/refs/heads/master/package.json?t=${Date.now()}`,
+      `https://raw.githubusercontent.com/orion-lib/OrionTV/master/package.json?t=${Date.now()}`,
+  //    `https://ghfast.top/https://raw.githubusercontent.com/orion-lib/OrionTV/refs/heads/master/package.json?t=${Date.now()}`,
 
   // 當前 repo 的版本來源
   GITHUB_RAW_URL:
