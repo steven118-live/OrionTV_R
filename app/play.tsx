@@ -1,8 +1,17 @@
 import React, { useEffect, useRef, useCallback, memo, useMemo } from "react";
-import { StyleSheet, TouchableOpacity, BackHandler, AppState, AppStateStatus, View } from "react-native";
+import {
+  StyleSheet,
+  TouchableOpacity,
+  BackHandler,
+  AppState,
+  AppStateStatus,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Video } from "expo-av";
 import { useKeepAwake } from "expo-keep-awake";
+import * as ScreenOrientation from "expo-screen-orientation";
 import { ThemedView } from "@/components/ThemedView";
 import { PlayerControls } from "@/components/PlayerControls";
 import { PlayerClock } from "@/components/PlayerClock";
@@ -10,7 +19,6 @@ import { EpisodeSelectionModal } from "@/components/EpisodeSelectionModal";
 import { SourceSelectionModal } from "@/components/SourceSelectionModal";
 import { SpeedSelectionModal } from "@/components/SpeedSelectionModal";
 import { SeekingBar } from "@/components/SeekingBar";
-// import { NextEpisodeOverlay } from "@/components/NextEpisodeOverlay";
 import VideoLoadingAnimation from "@/components/VideoLoadingAnimation";
 import useDetailStore from "@/stores/detailStore";
 import { useTVRemoteHandler } from "@/hooks/useTVRemoteHandler";
@@ -19,13 +27,18 @@ import usePlayerStore, { selectCurrentEpisode } from "@/stores/playerStore";
 import { useUIStore } from "@/stores/uiStore";
 import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
 import { useVideoHandlers } from "@/hooks/useVideoHandlers";
-import Logger from '@/utils/Logger';
+import Logger from "@/utils/Logger";
 
-const logger = Logger.withTag('PlayScreen');
+const logger = Logger.withTag("PlayScreen");
 
-// 优化的加载动画组件
 const LoadingContainer = memo(
-  ({ style, currentEpisode }: { style: any; currentEpisode: { url: string; title: string } | undefined }) => {
+  ({
+    style,
+    currentEpisode,
+  }: {
+    style: any;
+    currentEpisode: { url: string; title: string } | undefined;
+  }) => {
     logger.info(
       `[PERF] Video component NOT rendered - waiting for valid URL. currentEpisode: ${!!currentEpisode}, url: ${
         currentEpisode?.url ? "exists" : "missing"
@@ -41,7 +54,6 @@ const LoadingContainer = memo(
 
 LoadingContainer.displayName = "LoadingContainer";
 
-// 移到组件外部避免重复创建
 const createResponsiveStyles = (deviceType: string) => {
   const isMobile = deviceType === "mobile";
   const isTablet = deviceType === "tablet";
@@ -50,12 +62,10 @@ const createResponsiveStyles = (deviceType: string) => {
     container: {
       flex: 1,
       backgroundColor: "black",
-      // 移动端和平板端可能需要状态栏处理
       ...(isMobile || isTablet ? { paddingTop: 0 } : {}),
     },
     videoContainer: {
       ...StyleSheet.absoluteFillObject,
-      // 为触摸设备添加更多的交互区域
       ...(isMobile || isTablet ? { zIndex: 1 } : {}),
     },
     videoPlayer: {
@@ -76,8 +86,9 @@ export default function PlayScreen() {
   const router = useRouter();
   useKeepAwake();
 
-  // 响应式布局配置
   const { deviceType } = useResponsiveLayout();
+  const { width, height } = useWindowDimensions();
+  const isLandscape = width > height;
 
   const {
     episodeIndex: episodeIndexStr,
@@ -102,21 +113,18 @@ export default function PlayScreen() {
   const {
     isLoading,
     showControls,
-    // showNextEpisodeOverlay,
     initialPosition,
     introEndTime,
     playbackRate,
     setVideoRef,
     handlePlaybackStatusUpdate,
     setShowControls,
-    // setShowNextEpisodeOverlay,
     reset,
     loadVideo,
   } = usePlayerStore();
   const currentEpisode = usePlayerStore(selectCurrentEpisode);
   const showPlayerClock = useUIStore((state) => state.showPlayerClock);
 
-  // 使用Video事件处理hook
   const { videoProps } = useVideoHandlers({
     videoRef,
     currentEpisode,
@@ -128,10 +136,7 @@ export default function PlayScreen() {
     detail: detail || undefined,
   });
 
-  // TV遥控器处理 - 总是调用hook，但根据设备类型决定是否使用结果
   const tvRemoteHandler = useTVRemoteHandler();
-
-  // 优化的动态样式 - 使用useMemo避免重复计算
   const dynamicStyles = useMemo(() => createResponsiveStyles(deviceType), [deviceType]);
 
   useEffect(() => {
@@ -151,11 +156,11 @@ export default function PlayScreen() {
 
     return () => {
       logger.info(`[PERF] PlayScreen unmounting - calling reset()`);
-      reset(); // Reset state when component unmounts
+      ScreenOrientation.unlockAsync().catch(() => {});
+      reset();
     };
   }, [episodeIndex, source, position, setVideoRef, reset, loadVideo, id, title]);
 
-  // 优化的屏幕点击处理
   const onScreenPress = useCallback(() => {
     if (deviceType === "tv") {
       tvRemoteHandler.onScreenPress();
@@ -163,6 +168,18 @@ export default function PlayScreen() {
       setShowControls(!showControls);
     }
   }, [deviceType, tvRemoteHandler, setShowControls, showControls]);
+
+  const handleToggleFullscreen = useCallback(async () => {
+    try {
+      if (isLandscape) {
+        await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
+      } else {
+        await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE_LEFT);
+      }
+    } catch (error) {
+      logger.warn("Failed to toggle screen orientation:", error);
+    }
+  }, [isLandscape]);
 
   useEffect(() => {
     const handleAppStateChange = (nextAppState: AppStateStatus) => {
@@ -172,10 +189,7 @@ export default function PlayScreen() {
     };
 
     const subscription = AppState.addEventListener("change", handleAppStateChange);
-
-    return () => {
-      subscription.remove();
-    };
+    return () => subscription.remove();
   }, []);
 
   useEffect(() => {
@@ -189,7 +203,6 @@ export default function PlayScreen() {
     };
 
     const backHandler = BackHandler.addEventListener("hardwareBackPress", backAction);
-
     return () => backHandler.remove();
   }, [showControls, setShowControls, router]);
 
@@ -202,7 +215,7 @@ export default function PlayScreen() {
           usePlayerStore.setState({ isLoading: false });
           Toast.show({ type: "error", text1: "播放超时，请重试" });
         }
-      }, 60000); // 1 minute
+      }, 60000);
     }
 
     return () => {
@@ -216,35 +229,38 @@ export default function PlayScreen() {
     return <VideoLoadingAnimation showProgressBar />;
   }
 
+  const shouldShowFullControls = showControls && (deviceType === "tv" || isLandscape);
+
   return (
     <ThemedView focusable style={dynamicStyles.container}>
       <TouchableOpacity
         activeOpacity={1}
         style={dynamicStyles.videoContainer}
         onPress={onScreenPress}
-        disabled={deviceType !== "tv" && showControls} // 移动端和平板端在显示控制条时禁用触摸
+        disabled={deviceType !== "tv" && showControls}
       >
-        {/* 条件渲染Video组件：只有在有有效URL时才渲染 */}
         {currentEpisode?.url ? (
           <Video ref={videoRef} style={dynamicStyles.videoPlayer} {...videoProps} />
         ) : (
           <LoadingContainer style={dynamicStyles.loadingContainer} currentEpisode={currentEpisode} />
         )}
 
-        {showControls && deviceType === "tv" && (
-          <PlayerControls showControls={showControls} setShowControls={setShowControls} />
+        {shouldShowFullControls && (
+          <PlayerControls
+            showControls={showControls}
+            setShowControls={setShowControls}
+            isLandscape={isLandscape}
+            onToggleFullscreen={deviceType !== "tv" ? handleToggleFullscreen : undefined}
+          />
         )}
 
         <SeekingBar />
 
-        {/* 只在Video组件存在且正在加载时显示加载动画覆盖层 */}
         {currentEpisode?.url && isLoading && (
           <View style={dynamicStyles.loadingContainer}>
             <VideoLoadingAnimation showProgressBar />
           </View>
         )}
-
-        {/* <NextEpisodeOverlay visible={showNextEpisodeOverlay} onCancel={() => setShowNextEpisodeOverlay(false)} /> */}
       </TouchableOpacity>
 
       {showPlayerClock && <PlayerClock />}
