@@ -18,6 +18,7 @@ import { EpisodeSelectionModal } from "@/components/EpisodeSelectionModal";
 import { SourceSelectionModal } from "@/components/SourceSelectionModal";
 import { SpeedSelectionModal } from "@/components/SpeedSelectionModal";
 import { SeekingBar } from "@/components/SeekingBar";
+// import { NextEpisodeOverlay } from "@/components/NextEpisodeOverlay";
 import VideoLoadingAnimation from "@/components/VideoLoadingAnimation";
 import useDetailStore from "@/stores/detailStore";
 import { useTVRemoteHandler } from "@/hooks/useTVRemoteHandler";
@@ -26,9 +27,9 @@ import usePlayerStore, { selectCurrentEpisode } from "@/stores/playerStore";
 import { useUIStore } from "@/stores/uiStore";
 import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
 import { useVideoHandlers } from "@/hooks/useVideoHandlers";
-import Logger from "@/utils/Logger";
+import Logger from '@/utils/Logger';
 
-const logger = Logger.withTag("PlayScreen");
+const logger = Logger.withTag('PlayScreen');
 
 // 优化的加载动画组件
 const LoadingContainer = memo(
@@ -134,7 +135,6 @@ export default function PlayScreen() {
     playbackRate,
     handlePlaybackStatusUpdate,
     deviceType,
-    isLandscape,
     detail: detail || undefined,
   });
 
@@ -245,11 +245,7 @@ export default function PlayScreen() {
         )}
 
         {shouldShowFullControls && (
-          <PlayerControls
-            showControls={showControls}
-            setShowControls={setShowControls}
-            isLandscape={isLandscape}
-          />
+          <PlayerControls showControls={showControls} setShowControls={setShowControls} />
         )}
 
         <SeekingBar />

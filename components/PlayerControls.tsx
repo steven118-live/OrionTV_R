@@ -1,17 +1,6 @@
 import React from "react";
 import { View, Text, StyleSheet, Pressable, useWindowDimensions } from "react-native";
-import {
-  Pause,
-  Play,
-  SkipForward,
-  List,
-  Tv,
-  ArrowDownToDot,
-  ArrowUpFromDot,
-  Gauge,
-  Maximize2,
-  Minimize2,
-} from "lucide-react-native";
+import { Pause, Play, SkipForward, List, Tv, ArrowDownToDot, ArrowUpFromDot, Gauge } from "lucide-react-native";
 import { ThemedText } from "@/components/ThemedText";
 import { MediaButton } from "@/components/MediaButton";
 
@@ -22,19 +11,11 @@ import { useSources } from "@/stores/sourceStore";
 interface PlayerControlsProps {
   showControls: boolean;
   setShowControls: (show: boolean) => void;
-  isFullscreen?: boolean;
-  onToggleFullscreen?: () => void;
 }
 
-export const PlayerControls: React.FC<PlayerControlsProps> = ({
-  showControls,
-  setShowControls,
-  isFullscreen: isFullscreenProp,
-  onToggleFullscreen,
-}) => {
-  const { width, height } = useWindowDimensions();
-  const isLandscape = width > height;
-  const isCompact = width < 850; // 手機與多數平板橫向寬度下收斂間距與左右安全邊距
+export const PlayerControls: React.FC<PlayerControlsProps> = ({ showControls, setShowControls }) => {
+  const { width } = useWindowDimensions();
+  const isCompact = width < 850; // 手機與多數平板橫向寬度下適度縮小間距與左右安全邊距
 
   const {
     currentEpisodeIndex,
@@ -54,15 +35,6 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
     introEndTime,
     outroStartTime,
   } = usePlayerStore();
-
-  // 若 playerStore 已有 isFullscreen / toggleFullscreen，作為外部 prop 未傳入時的備援
-  const storeIsFullscreen = usePlayerStore((state: any) => Boolean(state.isFullscreen));
-  const storeToggleFullscreen = usePlayerStore(
-    (state: any) => state.toggleFullscreen as (() => void) | undefined
-  );
-
-  const isFullscreen = isFullscreenProp !== undefined ? isFullscreenProp : storeIsFullscreen;
-  const toggleFullscreenHandler = onToggleFullscreen || storeToggleFullscreen;
 
   const { detail } = useDetailStore();
   const resources = useSources();
@@ -85,14 +57,6 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
   const onPlayNextEpisode = () => {
     if (hasNextEpisode) {
       playEpisode(currentEpisodeIndex + 1);
-    }
-  };
-
-  const handleToggleFullscreen = () => {
-    if (toggleFullscreenHandler) {
-      toggleFullscreenHandler();
-    } else {
-      setShowControls(false);
     }
   };
 
@@ -171,26 +135,13 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
             <List color="white" size={iconSize} />
           </MediaButton>
 
-          <MediaButton
-            onPress={() => setShowSpeedModal(true)}
-            timeLabel={playbackRate !== 1.0 ? `${playbackRate}x` : undefined}
-          >
+          <MediaButton onPress={() => setShowSpeedModal(true)} timeLabel={playbackRate !== 1.0 ? `${playbackRate}x` : undefined}>
             <Gauge color="white" size={iconSize} />
           </MediaButton>
 
           <MediaButton onPress={() => setShowSourceModal(true)}>
             <Tv color="white" size={iconSize} />
           </MediaButton>
-
-          {toggleFullscreenHandler && (
-            <MediaButton onPress={handleToggleFullscreen}>
-              {isFullscreen || isLandscape ? (
-                <Minimize2 color="white" size={iconSize} />
-              ) : (
-                <Maximize2 color="white" size={iconSize} />
-              )}
-            </MediaButton>
-          )}
         </View>
       </View>
     </View>
@@ -267,7 +218,7 @@ const styles = StyleSheet.create({
     padding: 10,
     alignItems: "center",
     justifyContent: "center",
-    minWidth: 44,
+    minWidth: 44, // Match TouchableOpacity default size for alignment
   },
   resolutionText: {
     color: "white",

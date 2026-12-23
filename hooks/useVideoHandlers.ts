@@ -1,4 +1,5 @@
 import { useCallback, RefObject, useMemo } from 'react';
+import { useWindowDimensions } from 'react-native';
 import { Video, ResizeMode } from 'expo-av';
 import Toast from 'react-native-toast-message';
 import usePlayerStore from '@/stores/playerStore';
@@ -11,7 +12,6 @@ interface UseVideoHandlersProps {
   playbackRate: number;
   handlePlaybackStatusUpdate: (status: any) => void;
   deviceType: string;
-  isLandscape?: boolean;
   detail?: { poster?: string };
 }
 
@@ -25,7 +25,9 @@ export const useVideoHandlers = ({
   deviceType,
   detail,
 }: UseVideoHandlersProps) => {
-  
+  const { width, height } = useWindowDimensions();
+  const isLandscape = width > height;
+
   const onLoad = useCallback(async () => {
     console.info(`[PERF] Video onLoad - video ready to play`);
     
