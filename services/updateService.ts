@@ -17,6 +17,21 @@ interface VersionInfo {
 
 const ANDROID_MIME_TYPE = 'application/vnd.android.package-archive';
 
+function withCacheBust(url: string): string {
+  const sep = url.includes('?') ? '&' : '?';
+  return `${url}${sep}_=${Date.now()}`;
+}
+
+async function fetchWithTimeout(url: string, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 class UpdateService {
   private static instance: UpdateService;
   static getInstance(): UpdateService {
@@ -30,13 +45,11 @@ class UpdateService {
     const maxRetries = 3;
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 10_000);
-        const [responseGitHub, responseUpstream] = await Promise.all([
-          fetch(UPDATE_CONFIG.GITHUB_RAW_URL, { signal: controller.signal }),
-          fetch(UPDATE_CONFIG.ORIONTV_ORG_GITHUB_RAW_URL, { signal: controller.signal }),
-        ]);
-        clearTimeout(timeoutId);
+        // 1. 當前 repo 版本為主（獨立逾時與防快取，避免被 upstream 拖垮）
+        const responseGitHub = await fetchWithTimeout(
+          withCacheBust(UPDATE_CONFIG.GITHUB_RAW_URL),
+          10_000,
+        );
 
         if (!responseGitHub.ok) {
           throw new Error(`GitHub HTTP ${responseGitHub.status}`);
@@ -44,15 +57,25 @@ class UpdateService {
 
         const remotePackage = await responseGitHub.json();
         const remoteVersion = remotePackage.version as string;
+        if (!remoteVersion) {
+          throw new Error('GitHub package.json 缺少 version 欄位');
+        }
 
+        // 2. 官方 upstream 版本為輔（失敗只記 warn，不中斷更新檢查）
         let upstreamVersion = '';
-        if (responseUpstream.ok) {
-          try {
+        try {
+          const responseUpstream = await fetchWithTimeout(
+            UPDATE_CONFIG.ORIONTV_ORG_GITHUB_RAW_URL,
+            6_000,
+          );
+          if (responseUpstream.ok) {
             const upstreamPackage = await responseUpstream.json();
             upstreamVersion = upstreamPackage.version ?? '';
-          } catch (e) {
-            logger.warn('解析 upstream 版本失敗', e);
+          } else {
+            logger.warn(`upstream HTTP ${responseUpstream.status}`);
           }
+        } catch (e) {
+          logger.warn('獲取 upstream 版本失敗（已忽略，不影響主檢查）', e);
         }
 
         return {
@@ -151,7 +174,7 @@ class UpdateService {
         await new Promise(r => setTimeout(r, 3_000 * attempt));
       }
     }
-    // 同上，理论不会到这里
+    // 同上，理論不會到這裡
     throw new Error('Download failed');
   }
 
