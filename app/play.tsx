@@ -1,13 +1,5 @@
 import React, { useEffect, useRef, useCallback, memo, useMemo } from "react";
-import {
-  StyleSheet,
-  TouchableOpacity,
-  BackHandler,
-  AppState,
-  AppStateStatus,
-  View,
-  useWindowDimensions,
-} from "react-native";
+import { StyleSheet, TouchableOpacity, BackHandler, AppState, AppStateStatus, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Video } from "expo-av";
 import { useKeepAwake } from "expo-keep-awake";
@@ -84,10 +76,8 @@ export default function PlayScreen() {
   const router = useRouter();
   useKeepAwake();
 
-  // 响应式布局配置與螢幕方向判斷（手機和平板設計邏輯一致：橫向顯示完整控制鍵）
+  // 响应式布局配置
   const { deviceType } = useResponsiveLayout();
-  const { width, height } = useWindowDimensions();
-  const isLandscape = width > height;
 
   const {
     episodeIndex: episodeIndexStr,
@@ -226,9 +216,6 @@ export default function PlayScreen() {
     return <VideoLoadingAnimation showProgressBar />;
   }
 
-  // TV 端永遠使用完整控制鍵；手機與平板在橫向時與 TV 端一致，直立維持原本精簡介面
-  const shouldShowFullControls = showControls && (deviceType === "tv" || isLandscape);
-
   return (
     <ThemedView focusable style={dynamicStyles.container}>
       <TouchableOpacity
@@ -244,7 +231,7 @@ export default function PlayScreen() {
           <LoadingContainer style={dynamicStyles.loadingContainer} currentEpisode={currentEpisode} />
         )}
 
-        {shouldShowFullControls && (
+        {showControls && deviceType === "tv" && (
           <PlayerControls showControls={showControls} setShowControls={setShowControls} />
         )}
 
