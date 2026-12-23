@@ -23,6 +23,8 @@ import { Search, Settings, LogOut, Heart } from "lucide-react-native";
 import { StyledButton } from "@/components/StyledButton";
 import useHomeStore, { RowItem, Category } from "@/stores/homeStore";
 import useAuthStore from "@/stores/authStore";
+import { useUpdateStore } from "@/stores/updateStore";
+import { checkForUpdateOnceAfterInit } from "@/hooks/useHomeUpdateCheck";
 import CustomScrollView from "@/components/CustomScrollView";
 import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
 import { getCommonResponsiveStyles } from "@/utils/ResponsiveStyles";
@@ -61,6 +63,7 @@ export default function HomeScreen() {
   } = useHomeStore();
   const { isLoggedIn, logout } = useAuthStore();
   const isLoggedInState = useAuthStore((state) => state.isLoggedIn);
+  const updateAvailable = useUpdateStore((state) => state.updateAvailable);
   const apiConfigStatus = useApiConfig();
   const flatListRef = useRef<FlatList>(null);
   const hasInitialized = useRef(false);
@@ -158,6 +161,7 @@ export default function HomeScreen() {
           useHomeStore.getState().initEpisodeSelection();
           hasInitialized.current = true;
           setInitReady(true);
+          void checkForUpdateOnceAfterInit(); // 首頁初始化完成後僅執行一次靜默檢查
         }
       } catch (err) {
         console.error("Home 初始化失败", err);
@@ -230,13 +234,13 @@ export default function HomeScreen() {
       selectCategory({ ...selectedCategory, tag: defaultTag });
       return;
     }
-    // 只有在API配置完成且分类有效时才获取数据
+    // 只有在API配置完成且分類有效時才獲取數據
     if (apiConfigStatus.isConfigured && !apiConfigStatus.needsConfiguration) {
-      // 对于有标签的分类，需要确保有标签才获取数据
+      // 對於有標籤的分類，需要確保有標籤才獲取數據
       if (selectedCategory.tags && selectedCategory.tag) {
         fetchInitialData();
       }
-      // 对于无标签的分类，直接获取数据
+      // 對於無標籤的分類，直接獲取數據
       else if (!selectedCategory.tags) {
         fetchInitialData();
       }
@@ -312,6 +316,10 @@ export default function HomeScreen() {
   const handleTagSelect = (tag: string) => {
     setSelectedTag(tag);
     if (selectedCategory) selectCategory({ ...selectedCategory, tag });
+  };
+
+  const handleSettingsPress = () => {
+    router.push("/settings");
   };
 
   // 關鍵修正2：第一個分類按鈕加上 ref + 首屏焦點
@@ -390,8 +398,11 @@ export default function HomeScreen() {
           >
             <Search color={colorScheme === "dark" ? "white" : "black"} size={24} />
           </StyledButton>
-          <StyledButton style={dynamicStyles.iconButton} onPress={() => router.push("/settings")} variant="ghost">
-            <Settings color={colorScheme === "dark" ? "white" : "black"} size={24} />
+          <StyledButton style={dynamicStyles.iconButton} onPress={handleSettingsPress} variant="ghost">
+            <View style={dynamicStyles.updateIconWrap}>
+              <Settings color={colorScheme === "dark" ? "white" : "black"} size={24} />
+              {updateAvailable && <View style={dynamicStyles.redDot} />}
+            </View>
           </StyledButton>
           {isLoggedIn && (
             <StyledButton style={dynamicStyles.iconButton} onPress={logout} variant="ghost">
@@ -428,6 +439,18 @@ export default function HomeScreen() {
     iconButton: {
       borderRadius: 30,
       marginLeft: spacing / 2,
+    },
+    updateIconWrap: {
+      position: "relative",
+    },
+    redDot: {
+      position: "absolute",
+      top: -2,
+      right: -3,
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: "#EF4444",
     },
     categoryContainer: {
       paddingBottom: spacing / 2,
