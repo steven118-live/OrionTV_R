@@ -15,7 +15,30 @@ interface VersionInfo {
   upstreamVersion?: string;
 }
 
+interface CheckVersionOptions {
+  silent?: boolean;
+}
+
 const ANDROID_MIME_TYPE = 'application/vnd.android.package-archive';
+
+// Android Intent flags
+const FLAG_ACTIVITY_NEW_TASK = 0x10000000;
+const FLAG_GRANT_READ_URI_PERMISSION = 0x00000001;
+
+function withCacheBust(url: string): string {
+  const sep = url.includes('?') ? '&' : '?';
+  return `${url}${sep}_=${Date.now()}`;
+}
+
+async function fetchWithTimeout(url: string, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
 
 class UpdateService {
   private static instance: UpdateService;
@@ -26,17 +49,17 @@ class UpdateService {
     return UpdateService.instance;
   }
 
-  async checkVersion(): Promise<VersionInfo> {
+  async checkVersion(options?: CheckVersionOptions): Promise<VersionInfo> {
+    const silent = options?.silent ?? false;
     const maxRetries = 3;
+
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 10_000);
-        const [responseGitHub, responseUpstream] = await Promise.all([
-          fetch(UPDATE_CONFIG.GITHUB_RAW_URL, { signal: controller.signal }),
-          fetch(UPDATE_CONFIG.ORIONTV_ORG_GITHUB_RAW_URL, { signal: controller.signal }),
-        ]);
-        clearTimeout(timeoutId);
+        // 1. 當前 repo 版本為主（獨立逾時與防快取，避免被 upstream 拖垮）
+        const responseGitHub = await fetchWithTimeout(
+          withCacheBust(UPDATE_CONFIG.GITHUB_RAW_URL),
+          10_000,
+        );
 
         if (!responseGitHub.ok) {
           throw new Error(`GitHub HTTP ${responseGitHub.status}`);
@@ -44,15 +67,25 @@ class UpdateService {
 
         const remotePackage = await responseGitHub.json();
         const remoteVersion = remotePackage.version as string;
+        if (!remoteVersion) {
+          throw new Error('GitHub package.json 缺少 version 欄位');
+        }
 
+        // 2. 官方 upstream 版本為輔（失敗只記 warn，不中斷更新檢查）
         let upstreamVersion = '';
-        if (responseUpstream.ok) {
-          try {
+        try {
+          const responseUpstream = await fetchWithTimeout(
+            withCacheBust(UPDATE_CONFIG.ORIONTV_ORG_GITHUB_RAW_URL),
+            6_000,
+          );
+          if (responseUpstream.ok) {
             const upstreamPackage = await responseUpstream.json();
             upstreamVersion = upstreamPackage.version ?? '';
-          } catch (e) {
-            logger.warn('解析 upstream 版本失敗', e);
+          } else {
+            logger.warn(`upstream HTTP ${responseUpstream.status}`);
           }
+        } catch (e) {
+          logger.warn('獲取 upstream 版本失敗（已忽略，不影響主檢查）', e);
         }
 
         return {
@@ -63,11 +96,13 @@ class UpdateService {
       } catch (e) {
         logger.warn(`checkVersion attempt ${attempt}/${maxRetries}`, e);
         if (attempt === maxRetries) {
-          Toast.show({
-            type: 'error',
-            text1: '检查更新失败',
-            text2: '无法获取版本信息，请检查网络',
-          });
+          if (!silent) {
+            Toast.show({
+              type: 'error',
+              text1: '检查更新失败',
+              text2: '无法获取版本信息，请检查网络',
+            });
+          }
           throw e;
         }
         await new Promise(r => setTimeout(r, 2_000 * attempt));
@@ -151,7 +186,7 @@ class UpdateService {
         await new Promise(r => setTimeout(r, 3_000 * attempt));
       }
     }
-    // 同上，理论不会到这里
+    // 同上，理論不會到這裡
     throw new Error('Download failed');
   }
 
@@ -171,17 +206,14 @@ class UpdateService {
     // ③ 只在 Android 里执行
     if (Platform.OS === 'android') {
       try {
-        // FLAG_ACTIVITY_NEW_TASK = 0x10000000 (1)
-        // FLAG_GRANT_READ_URI_PERMISSION = 0x00000010
-        const flags = 1 | 0x00000010;   // 1 | 16
+        const flags = FLAG_ACTIVITY_NEW_TASK | FLAG_GRANT_READ_URI_PERMISSION;
 
         await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
-          data: contentUri,          // 必须是 content://
-          type: ANDROID_MIME_TYPE,   // application/vnd.android.package-archive
+          data: contentUri,
+          type: ANDROID_MIME_TYPE,
           flags,
         });
       } catch (e: any) {
-        // 统一错误提示
         if (e.message?.includes('Activity not found')) {
           Toast.show({
             type: 'error',
@@ -215,11 +247,17 @@ class UpdateService {
   }
 
   /** --------------------------------------------------------------
-   *  5️⃣ 版本比对工具（保持原来的实现）
+   *  5️⃣ 版本比对工具
    * --------------------------------------------------------------- */
   compareVersions(v1: string, v2: string): number {
-    const p1 = v1.split('.').map(Number);
-    const p2 = v2.split('.').map(Number);
+    const parseParts = (v: string) =>
+      v.split('.').map(part => {
+        const match = part.match(/\d+/);
+        return match ? parseInt(match[0], 10) : 0;
+      });
+
+    const p1 = parseParts(v1);
+    const p2 = parseParts(v2);
     for (let i = 0; i < Math.max(p1.length, p2.length); i++) {
       const n1 = p1[i] ?? 0;
       const n2 = p2[i] ?? 0;
@@ -228,9 +266,11 @@ class UpdateService {
     }
     return 0;
   }
+
   getCurrentVersion(): string {
     return currentVersion;
   }
+
   isUpdateAvailable(remoteVersion: string): boolean {
     return this.compareVersions(remoteVersion, currentVersion) > 0;
   }
