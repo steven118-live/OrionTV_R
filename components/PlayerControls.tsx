@@ -1,17 +1,6 @@
 import React from "react";
 import { View, Text, StyleSheet, Pressable, useWindowDimensions } from "react-native";
-import {
-  Pause,
-  Play,
-  SkipForward,
-  List,
-  Tv,
-  ArrowDownToDot,
-  ArrowUpFromDot,
-  Gauge,
-  Maximize2,
-  Minimize2,
-} from "lucide-react-native";
+import { Pause, Play, SkipForward, List, Tv, ArrowDownToDot, ArrowUpFromDot, Gauge } from "lucide-react-native";
 import { ThemedText } from "@/components/ThemedText";
 import { MediaButton } from "@/components/MediaButton";
 
@@ -22,19 +11,11 @@ import { useSources } from "@/stores/sourceStore";
 interface PlayerControlsProps {
   showControls: boolean;
   setShowControls: (show: boolean) => void;
-  isLandscape?: boolean;
-  onToggleFullscreen?: () => void;
 }
 
-export const PlayerControls: React.FC<PlayerControlsProps> = ({
-  showControls,
-  setShowControls,
-  isLandscape,
-  onToggleFullscreen,
-}) => {
-  const { width, height } = useWindowDimensions();
-  const landscape = isLandscape ?? width > height;
-  const isCompact = width < 850;
+export const PlayerControls: React.FC<PlayerControlsProps> = ({ showControls, setShowControls }) => {
+  const { width } = useWindowDimensions();
+  const isCompact = width < 850; // 手機與多數平板橫向寬度下適度縮小間距與左右安全邊距
 
   const {
     currentEpisodeIndex,
@@ -92,7 +73,10 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
       ]}
     >
       <View style={styles.topControls}>
-        <Text style={[styles.controlTitle, isCompact && { fontSize: 14 }]} numberOfLines={1}>
+        <Text
+          style={[styles.controlTitle, isCompact && { fontSize: 14 }]}
+          numberOfLines={1}
+        >
           {videoTitle} {currentEpisodeTitle ? `- ${currentEpisodeTitle}` : ""}{" "}
           {currentSourceName ? `(${currentSourceName})` : ""}
         </Text>
@@ -151,26 +135,13 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
             <List color="white" size={iconSize} />
           </MediaButton>
 
-          <MediaButton
-            onPress={() => setShowSpeedModal(true)}
-            timeLabel={playbackRate !== 1.0 ? `${playbackRate}x` : undefined}
-          >
+          <MediaButton onPress={() => setShowSpeedModal(true)} timeLabel={playbackRate !== 1.0 ? `${playbackRate}x` : undefined}>
             <Gauge color="white" size={iconSize} />
           </MediaButton>
 
           <MediaButton onPress={() => setShowSourceModal(true)}>
             <Tv color="white" size={iconSize} />
           </MediaButton>
-
-          {onToggleFullscreen && (
-            <MediaButton onPress={onToggleFullscreen}>
-              {landscape ? (
-                <Minimize2 color="white" size={iconSize} />
-              ) : (
-                <Maximize2 color="white" size={iconSize} />
-              )}
-            </MediaButton>
-          )}
         </View>
       </View>
     </View>
