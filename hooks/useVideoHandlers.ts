@@ -11,6 +11,7 @@ interface UseVideoHandlersProps {
   playbackRate: number;
   handlePlaybackStatusUpdate: (status: any) => void;
   deviceType: string;
+  isLandscape?: boolean;
   detail?: { poster?: string };
 }
 
@@ -109,7 +110,7 @@ export const useVideoHandlers = ({
     onLoad,
     onLoadStart,
     onError,
-    useNativeControls: deviceType !== 'tv',
+    useNativeControls: deviceType !== 'tv' && !isLandscape,
     shouldPlay: true,
   }), [
     currentEpisode?.url,
@@ -120,6 +121,7 @@ export const useVideoHandlers = ({
     onLoadStart,
     onError,
     deviceType,
+    isLandscape,
   ]);
 
   return {

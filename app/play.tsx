@@ -134,6 +134,7 @@ export default function PlayScreen() {
     playbackRate,
     handlePlaybackStatusUpdate,
     deviceType,
+    isLandscape,
     detail: detail || undefined,
   });
 
