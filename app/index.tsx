@@ -19,10 +19,12 @@ import { ThemedText } from "@/components/ThemedText";
 import { api } from "@/services/api";
 import VideoCard from "@/components/VideoCard";
 import { useFocusEffect, useRouter } from "expo-router";
-import { Search, Settings, LogOut, Heart } from "lucide-react-native";
+import { Search, Settings, LogOut, Heart, ArrowDownToLine } from "lucide-react-native";
 import { StyledButton } from "@/components/StyledButton";
 import useHomeStore, { RowItem, Category } from "@/stores/homeStore";
 import useAuthStore from "@/stores/authStore";
+import { useUpdateStore } from "@/stores/updateStore";
+import { checkForUpdateOnceAfterInit } from "@/hooks/useHomeUpdateCheck";
 import CustomScrollView from "@/components/CustomScrollView";
 import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
 import { getCommonResponsiveStyles } from "@/utils/ResponsiveStyles";
@@ -61,6 +63,12 @@ export default function HomeScreen() {
   } = useHomeStore();
   const { isLoggedIn, logout } = useAuthStore();
   const isLoggedInState = useAuthStore((state) => state.isLoggedIn);
+  const updateAvailable = useUpdateStore((state) => state.updateAvailable);
+  const downloading = useUpdateStore((state) => state.downloading);
+  const downloadProgress = useUpdateStore((state) => state.downloadProgress);
+  const downloadedPath = useUpdateStore((state) => state.downloadedPath);
+  const startDownload = useUpdateStore((state) => state.startDownload);
+  const installUpdate = useUpdateStore((state) => state.installUpdate);
   const apiConfigStatus = useApiConfig();
   const flatListRef = useRef<FlatList>(null);
   const hasInitialized = useRef(false);
@@ -158,6 +166,7 @@ export default function HomeScreen() {
           useHomeStore.getState().initEpisodeSelection();
           hasInitialized.current = true;
           setInitReady(true);
+          void checkForUpdateOnceAfterInit(); // 首頁初始化完成後僅執行一次靜默檢查
         }
       } catch (err) {
         console.error("Home 初始化失败", err);
@@ -230,13 +239,13 @@ export default function HomeScreen() {
       selectCategory({ ...selectedCategory, tag: defaultTag });
       return;
     }
-    // 只有在API配置完成且分类有效时才获取数据
+    // 只有在API配置完成且分類有效時才獲取數據
     if (apiConfigStatus.isConfigured && !apiConfigStatus.needsConfiguration) {
-      // 对于有标签的分类，需要确保有标签才获取数据
+      // 對於有標籤的分類，需要確保有標籤才獲取數據
       if (selectedCategory.tags && selectedCategory.tag) {
         fetchInitialData();
       }
-      // 对于无标签的分类，直接获取数据
+      // 對於無標籤的分類，直接獲取數據
       else if (!selectedCategory.tags) {
         fetchInitialData();
       }
@@ -312,6 +321,22 @@ export default function HomeScreen() {
   const handleTagSelect = (tag: string) => {
     setSelectedTag(tag);
     if (selectedCategory) selectCategory({ ...selectedCategory, tag });
+  };
+
+  const handleSettingsPress = async () => {
+    if (downloading) {
+      ToastAndroid.show(`正在下載更新 (${downloadProgress}%)`, ToastAndroid.SHORT);
+      return;
+    }
+    if (downloadedPath) {
+      await installUpdate();
+      return;
+    }
+    if (updateAvailable) {
+      await startDownload();
+      return;
+    }
+    router.push("/settings");
   };
 
   // 關鍵修正2：第一個分類按鈕加上 ref + 首屏焦點
@@ -390,8 +415,17 @@ export default function HomeScreen() {
           >
             <Search color={colorScheme === "dark" ? "white" : "black"} size={24} />
           </StyledButton>
-          <StyledButton style={dynamicStyles.iconButton} onPress={() => router.push("/settings")} variant="ghost">
-            <Settings color={colorScheme === "dark" ? "white" : "black"} size={24} />
+          <StyledButton style={dynamicStyles.iconButton} onPress={handleSettingsPress} variant="ghost">
+            {downloading ? (
+              <ActivityIndicator size="small" color={colorScheme === "dark" ? "white" : "black"} />
+            ) : updateAvailable ? (
+              <View style={dynamicStyles.updateIconWrap}>
+                <ArrowDownToLine color="#00bb5e" size={24} />
+                <View style={dynamicStyles.redDot} />
+              </View>
+            ) : (
+              <Settings color={colorScheme === "dark" ? "white" : "black"} size={24} />
+            )}
           </StyledButton>
           {isLoggedIn && (
             <StyledButton style={dynamicStyles.iconButton} onPress={logout} variant="ghost">
@@ -428,6 +462,18 @@ export default function HomeScreen() {
     iconButton: {
       borderRadius: 30,
       marginLeft: spacing / 2,
+    },
+    updateIconWrap: {
+      position: "relative",
+    },
+    redDot: {
+      position: "absolute",
+      top: -2,
+      right: -3,
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: "#EF4444",
     },
     categoryContainer: {
       paddingBottom: spacing / 2,
