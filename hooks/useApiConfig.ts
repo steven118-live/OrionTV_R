@@ -10,13 +10,7 @@ export interface ApiConfigStatus {
   needsConfiguration: boolean;
 }
 
-export interface UseApiConfigOptions {
-  /** 為 true 時不主動呼叫 api.getServerConfig()，只跟著 store 狀態走（適合設定頁） */
-  skipAutoValidate?: boolean;
-}
-
-export const useApiConfig = (options?: UseApiConfigOptions) => {
-  const skipAutoValidate = options?.skipAutoValidate ?? false;
+export const useApiConfig = () => {
   const { apiBaseUrl, serverConfig, isLoadingServerConfig } = useSettingsStore();
   const [validationState, setValidationState] = useState<{
     isValidating: boolean;
@@ -39,14 +33,6 @@ export const useApiConfig = (options?: UseApiConfigOptions) => {
         isValid: false,
         error: null,
       });
-      return;
-    }
-
-    // 設定頁模式：不主動打 api.getServerConfig()，等存檔觸發 store 的 fetchServerConfig()
-    if (skipAutoValidate) {
-      if (isLoadingServerConfig) {
-        setValidationState(prev => ({ ...prev, isValidating: true, error: null }));
-      }
       return;
     }
 
@@ -97,7 +83,7 @@ export const useApiConfig = (options?: UseApiConfigOptions) => {
     if (!isLoadingServerConfig) {
       validateConfig();
     }
-  }, [apiBaseUrl, isConfigured, isLoadingServerConfig, skipAutoValidate]);
+  }, [apiBaseUrl, isConfigured, isLoadingServerConfig]);
 
   // Reset validation when server config loading state changes
   useEffect(() => {

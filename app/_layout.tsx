@@ -14,6 +14,7 @@ import LoginModal from "@/components/LoginModal";
 import useAuthStore from "@/stores/authStore";
 import { useUpdateStore, initUpdateStore } from "@/stores/updateStore";
 import { UpdateModal } from "@/components/UpdateModal";
+import { UPDATE_CONFIG } from "@/constants/UpdateConfig";
 import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
 import { useApiConfig } from "@/hooks/useApiConfig";
 import Logger from "@/utils/Logger";
@@ -29,7 +30,7 @@ export default function RootLayout() {
   });
 
   // SettingsStore
-  const { apiBaseUrl, remoteInputEnabled } = useSettingsStore();
+  const { loadSettings, remoteInputEnabled, apiBaseUrl } = useSettingsStore();
   const { startServer, stopServer } = useRemoteControlStore();
   const { checkLoginStatus } = useAuthStore();
   const { checkForUpdate, lastCheckTime } = useUpdateStore();
@@ -112,14 +113,14 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
         <View style={styles.container}>
-          <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="index" />
-            <Stack.Screen name="detail" />
-            {Platform.OS !== "web" && <Stack.Screen name="play" />}
-            <Stack.Screen name="search" />
-            <Stack.Screen name="live" />
-            <Stack.Screen name="settings" />
-            <Stack.Screen name="favorites" />
+          <Stack>
+            <Stack.Screen name="index" options={{ headerShown: false }} />
+            <Stack.Screen name="detail" options={{ headerShown: false }} />
+            {Platform.OS !== "web" && <Stack.Screen name="play" options={{ headerShown: false }} />}
+            <Stack.Screen name="search" options={{ headerShown: false }} />
+            <Stack.Screen name="live" options={{ headerShown: false }} />
+            <Stack.Screen name="settings" options={{ headerShown: false }} />
+            <Stack.Screen name="favorites" options={{ headerShown: false }} />
             <Stack.Screen name="+not-found" />
           </Stack>
         </View>
