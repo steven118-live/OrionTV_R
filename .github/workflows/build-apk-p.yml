@@ -54,10 +54,11 @@ jobs:
           fi
           echo "TAG=${TAG}" >> $GITHUB_ENV
 
-      # 正確 checkout 到 tag 或 branch
+      # 修正：增加 fetch-depth 以便能操作 git tag
       - name: Checkout code
         uses: actions/checkout@v3
         with:
+          fetch-depth: 0
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.buildTarget == 'tag' && format('v{0}', inputs.custom_version) || github.ref }}
 
       - name: Generate BuildEnv.ts
@@ -78,7 +79,6 @@ jobs:
           node-version: 18
           cache: "yarn"
 
-      # full 模式才 clean，避免重複安裝
       - name: Clean for full build
         if: ${{ inputs.buildMode == 'full' }}
         run: |
@@ -88,7 +88,6 @@ jobs:
       - name: Install dependencies
         run: yarn install --frozen-lockfile
 
-      # 決定版本號：tag 模式用 custom_version，否則用 package.json
       - name: Get version
         id: version
         run: |
@@ -111,11 +110,9 @@ jobs:
       - name: Update Android versionCode and versionName
         run: |
           VERSION="${{ steps.version.outputs.version }}"
-          # 補齊成 4 段避免 awk 錯誤
           IFS='.' read -ra PARTS <<< "$VERSION"
           p1=${PARTS[0]:-0} p2=${PARTS[1]:-0} p3=${PARTS[2]:-0} p4=${PARTS[3]:-0}
-          CODE=$(printf "%d%03d%03d%03d" $p1 $p2 $p3 $p4)
-          
+          CODE=$(printf "%d%03d%03d%03d" $((10#$p1)) $((10#$p2)) $((10#$p3)) $((10#$p4)))
           sed -i "s/versionCode .*/versionCode ${CODE}/" android/app/build.gradle
           sed -i "s/versionName \".*\"/versionName \"${VERSION}\"/" android/app/build.gradle
           echo "Updated versionCode=${CODE}, versionName=${VERSION}"
@@ -127,7 +124,6 @@ jobs:
           fi
           yarn build
 
-      # 完全按照你原本的命名原則：所有 branch 都加 -branch，tag 不加
       - name: Rename APK file
         id: rename-apk
         run: |
@@ -158,7 +154,17 @@ jobs:
           sudo apt-get update && sudo apt-get install -y aapt
           aapt dump badging "artifacts/orionTV.${{ steps.rename-apk.outputs.apk_version }}.apk" | grep version
 
-      # branch 建置才創建新 release，tag 建置只上傳 asset 到既有 release
+      # 關鍵修正：如果是 branch 模式，強制更新 Tag 指向當前 Commit
+      # 這確保了 Release 的 Source code 會跟隨目前的 push
+      - name: Force Update Tag (only for branch builds)
+        if: ${{ inputs.buildTarget != 'tag' }}
+        run: |
+          TAG="v${{ steps.rename-apk.outputs.apk_version }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag -f $TAG
+          git push origin $TAG --force
+
       - name: Create Release (only for branch builds)
         if: ${{ inputs.buildTarget != 'tag' }}
         uses: softprops/action-gh-release@v2

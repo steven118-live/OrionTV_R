@@ -1,4 +1,4 @@
-// app/index.tsx （完整覆蓋版）
+// app/index.tsx （行為完全一致 + 核心問題修復版）
 import React, { useEffect, useCallback, useRef, useState, useMemo } from "react";
 import {
   View,
@@ -23,6 +23,8 @@ import { Search, Settings, LogOut, Heart } from "lucide-react-native";
 import { StyledButton } from "@/components/StyledButton";
 import useHomeStore, { RowItem, Category } from "@/stores/homeStore";
 import useAuthStore from "@/stores/authStore";
+import { useUpdateStore } from "@/stores/updateStore";
+import { checkForUpdateOnceAfterInit } from "@/hooks/useHomeUpdateCheck";
 import CustomScrollView from "@/components/CustomScrollView";
 import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
 import { getCommonResponsiveStyles } from "@/utils/ResponsiveStyles";
@@ -61,6 +63,7 @@ export default function HomeScreen() {
   } = useHomeStore();
   const { isLoggedIn, logout } = useAuthStore();
   const isLoggedInState = useAuthStore((state) => state.isLoggedIn);
+  const updateAvailable = useUpdateStore((state) => state.updateAvailable);
   const apiConfigStatus = useApiConfig();
   const flatListRef = useRef<FlatList>(null);
   const hasInitialized = useRef(false);
@@ -112,18 +115,18 @@ export default function HomeScreen() {
     const config = {
       low: {
         initial: Math.floor(cardsInFirstScreen * 0.6),   // 超省：只渲染 0.6 屏
-        batch: Math.max(4, itemsPerRow),                 // 最小批次
-        window: 7,                                       // 極小虛擬化窗口
+        batch: Math.max(4, itemsPerRow),                  // 最小批次
+        window: 7,                                        // 極小虛擬化窗口
       },
       balanced: {
-        initial: cardsInFirstScreen,                     // 標準：1.5 屏（你原本的設計）
+        initial: cardsInFirstScreen,                      // 標準：1.5 屏（你原本的設計）
         batch: itemsPerRow * 3,
         window: Math.max(11, Math.ceil(visibleRows * 4) + 1),
       },
       high: {
-        initial: cardsInFirstScreen * 3,                 // 極致：4.5 屏一次渲染
-        batch: itemsPerRow * 8,                          // 超大批次
-        window: 31,                                      // 超大窗口，幾乎不虛擬化
+        initial: cardsInFirstScreen * 3,                  // 極致：4.5 屏一次渲染
+        batch: itemsPerRow * 8,                           // 超大批次
+        window: 31,                                       // 超大窗口，幾乎不虛擬化
       },
     };
 
@@ -141,7 +144,7 @@ export default function HomeScreen() {
   useEffect(() => {
     if (apiConfigStatus.needsConfiguration) return;
     if (apiConfigStatus.isValid === false && !hasShownInvalidToast.current) {
-      ToastAndroid.show("API 目前连接尚有问题..检查服务器中..请稍待", ToastAndroid.LONG); //LONG SHORT
+      ToastAndroid.show("目前检查API服务器中..请稍待", ToastAndroid.LONG); //LONG SHORT
       hasShownInvalidToast.current = true;
       return;
     }
@@ -154,8 +157,11 @@ export default function HomeScreen() {
         await refreshPlayRecords();
         if (isLoggedInState) {
           useHomeStore.getState().initEpisodeSelection();
+          await new Promise(resolve => setTimeout(resolve, 350)); // 延遲 50ms
+          useHomeStore.getState().initEpisodeSelection();
           hasInitialized.current = true;
           setInitReady(true);
+          void checkForUpdateOnceAfterInit(); // 首頁初始化完成後僅執行一次靜默檢查
         }
       } catch (err) {
         console.error("Home 初始化失败", err);
@@ -228,13 +234,13 @@ export default function HomeScreen() {
       selectCategory({ ...selectedCategory, tag: defaultTag });
       return;
     }
-    // 只有在API配置完成且分类有效时才获取数据
+    // 只有在API配置完成且分類有效時才獲取數據
     if (apiConfigStatus.isConfigured && !apiConfigStatus.needsConfiguration) {
-      // 对于有标签的分类，需要确保有标签才获取数据
+      // 對於有標籤的分類，需要確保有標籤才獲取數據
       if (selectedCategory.tags && selectedCategory.tag) {
         fetchInitialData();
       }
-      // 对于无标签的分类，直接获取数据
+      // 對於無標籤的分類，直接獲取數據
       else if (!selectedCategory.tags) {
         fetchInitialData();
       }
@@ -286,7 +292,12 @@ export default function HomeScreen() {
       setHideUI(false);                  // 強制取消隱藏狀態
       return;
     }
-    Animated.timing(fadeHeaderAnim, { toValue: hideUI ? 0 : 1, duration: 300, useNativeDriver: true }).start();
+    // 核心修復：僅在值真正改變時才執行動畫，防止重渲染干擾播放器
+    const targetValue = hideUI ? 0 : 1;
+    // @ts-ignore - 讀取動畫當前值，避免重複觸發
+    if (fadeHeaderAnim._value !== targetValue) {
+      Animated.timing(fadeHeaderAnim, { toValue: targetValue, duration: 300, useNativeDriver: true }).start();
+    }
   }, [hideUI, enableHeaderAutoHide]);
 
   useEffect(() => {
@@ -305,6 +316,10 @@ export default function HomeScreen() {
   const handleTagSelect = (tag: string) => {
     setSelectedTag(tag);
     if (selectedCategory) selectCategory({ ...selectedCategory, tag });
+  };
+
+  const handleSettingsPress = () => {
+    router.push("/settings");
   };
 
   // 關鍵修正2：第一個分類按鈕加上 ref + 首屏焦點
@@ -383,8 +398,11 @@ export default function HomeScreen() {
           >
             <Search color={colorScheme === "dark" ? "white" : "black"} size={24} />
           </StyledButton>
-          <StyledButton style={dynamicStyles.iconButton} onPress={() => router.push("/settings")} variant="ghost">
-            <Settings color={colorScheme === "dark" ? "white" : "black"} size={24} />
+          <StyledButton style={dynamicStyles.iconButton} onPress={handleSettingsPress} variant="ghost">
+            <View style={dynamicStyles.updateIconWrap}>
+              <Settings color={colorScheme === "dark" ? "white" : "black"} size={24} />
+              {updateAvailable && <View style={dynamicStyles.redDot} />}
+            </View>
           </StyledButton>
           {isLoggedIn && (
             <StyledButton style={dynamicStyles.iconButton} onPress={logout} variant="ghost">
@@ -421,6 +439,18 @@ export default function HomeScreen() {
     iconButton: {
       borderRadius: 30,
       marginLeft: spacing / 2,
+    },
+    updateIconWrap: {
+      position: "relative",
+    },
+    redDot: {
+      position: "absolute",
+      top: -2,
+      right: -3,
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: "#EF4444",
     },
     categoryContainer: {
       paddingBottom: spacing / 2,
@@ -562,6 +592,3 @@ export default function HomeScreen() {
   if (isTV) return content;
   return <ResponsiveNavigation>{content}</ResponsiveNavigation>;
 }
-
-// dynamicStyles 保持你原本的完美寫法，不動
-const dynamicStyles = StyleSheet.create({ /* ... 你原本的 */ });

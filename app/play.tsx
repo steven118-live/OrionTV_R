@@ -1,10 +1,19 @@
 import React, { useEffect, useRef, useCallback, memo, useMemo } from "react";
-import { StyleSheet, TouchableOpacity, BackHandler, AppState, AppStateStatus, View } from "react-native";
+import {
+  StyleSheet,
+  TouchableOpacity,
+  BackHandler,
+  AppState,
+  AppStateStatus,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Video } from "expo-av";
 import { useKeepAwake } from "expo-keep-awake";
 import { ThemedView } from "@/components/ThemedView";
 import { PlayerControls } from "@/components/PlayerControls";
+import { PlayerClock } from "@/components/PlayerClock";
 import { EpisodeSelectionModal } from "@/components/EpisodeSelectionModal";
 import { SourceSelectionModal } from "@/components/SourceSelectionModal";
 import { SpeedSelectionModal } from "@/components/SpeedSelectionModal";
@@ -15,6 +24,7 @@ import useDetailStore from "@/stores/detailStore";
 import { useTVRemoteHandler } from "@/hooks/useTVRemoteHandler";
 import Toast from "react-native-toast-message";
 import usePlayerStore, { selectCurrentEpisode } from "@/stores/playerStore";
+import { useUIStore } from "@/stores/uiStore";
 import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
 import { useVideoHandlers } from "@/hooks/useVideoHandlers";
 import Logger from '@/utils/Logger';
@@ -74,8 +84,10 @@ export default function PlayScreen() {
   const router = useRouter();
   useKeepAwake();
 
-  // 响应式布局配置
+  // 响应式布局配置與螢幕方向判斷（手機和平板設計邏輯一致：橫向顯示完整控制鍵）
   const { deviceType } = useResponsiveLayout();
+  const { width, height } = useWindowDimensions();
+  const isLandscape = width > height;
 
   const {
     episodeIndex: episodeIndexStr,
@@ -112,6 +124,7 @@ export default function PlayScreen() {
     loadVideo,
   } = usePlayerStore();
   const currentEpisode = usePlayerStore(selectCurrentEpisode);
+  const showPlayerClock = useUIStore((state) => state.showPlayerClock);
 
   // 使用Video事件处理hook
   const { videoProps } = useVideoHandlers({
@@ -213,6 +226,9 @@ export default function PlayScreen() {
     return <VideoLoadingAnimation showProgressBar />;
   }
 
+  // TV 端永遠使用完整控制鍵；手機與平板在橫向時與 TV 端一致，直立維持原本精簡介面
+  const shouldShowFullControls = showControls && (deviceType === "tv" || isLandscape);
+
   return (
     <ThemedView focusable style={dynamicStyles.container}>
       <TouchableOpacity
@@ -228,7 +244,7 @@ export default function PlayScreen() {
           <LoadingContainer style={dynamicStyles.loadingContainer} currentEpisode={currentEpisode} />
         )}
 
-        {showControls && deviceType === "tv" && (
+        {shouldShowFullControls && (
           <PlayerControls showControls={showControls} setShowControls={setShowControls} />
         )}
 
@@ -243,6 +259,8 @@ export default function PlayScreen() {
 
         {/* <NextEpisodeOverlay visible={showNextEpisodeOverlay} onCancel={() => setShowNextEpisodeOverlay(false)} /> */}
       </TouchableOpacity>
+
+      {showPlayerClock && <PlayerClock />}
 
       <EpisodeSelectionModal />
       <SourceSelectionModal />
