@@ -10,6 +10,7 @@ interface SettingsSectionProps {
   onBlur?: () => void;
   onPress?: () => void;
   focusable?: boolean;
+  disableTVFocusWrapper?: boolean;
 }
 
 export const SettingsSection: React.FC<SettingsSectionProps> = ({
@@ -18,6 +19,7 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
   onBlur,
   onPress,
   focusable = false,
+  disableTVFocusWrapper = false,
 }) => {
   const [isFocused, setIsFocused] = useState(false);
   const deviceType = useResponsiveLayout().deviceType;
@@ -37,19 +39,20 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
     onPress?.();
   };
 
-  if (!focusable) {
+  const shouldWrapPressable = focusable && !(isTV && disableTVFocusWrapper);
+
+  if (!shouldWrapPressable) {
     return <ThemedView style={styles.section}>{children}</ThemedView>;
   }
 
   return (
     <ThemedView style={[styles.section, isFocused && styles.sectionFocused]}>
       <Pressable
-        focusable={!isTV}
-        accessible={!isTV}
         android_ripple={
           isTV ? { color: "transparent" } : { color: Colors.dark.link }
         }
         style={styles.sectionPressable}
+        // {...(Platform.isTV ? {onFocus: handleFocus, onBlur: handleBlur} : {onPress: onPress})}
         onFocus={handleFocus}
         onBlur={handleBlur}
         onPress={handlePress}

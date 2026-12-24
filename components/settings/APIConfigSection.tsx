@@ -75,6 +75,7 @@ export const APIConfigSection = forwardRef<APIConfigSectionRef, APIConfigSection
     return (
       <SettingsSection
         focusable
+        disableTVFocusWrapper
         onFocus={handleSectionFocus}
         onBlur={handleSectionBlur}
         {...(Platform.isTV || deviceType !== "tv" ? undefined : { onPress: handlePress })}
