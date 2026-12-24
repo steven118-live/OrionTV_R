@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSettingsStore } from '@/stores/settingsStore';
+import { api } from '@/services/api';
 
 export interface ApiConfigStatus {
   isConfigured: boolean;
@@ -9,7 +10,13 @@ export interface ApiConfigStatus {
   needsConfiguration: boolean;
 }
 
-export const useApiConfig = () => {
+export interface UseApiConfigOptions {
+  /** 為 true 時不主動呼叫 api.getServerConfig()，只跟著 store 狀態走（適合設定頁） */
+  skipAutoValidate?: boolean;
+}
+
+export const useApiConfig = (options?: UseApiConfigOptions) => {
+  const skipAutoValidate = options?.skipAutoValidate ?? false;
   const { apiBaseUrl, serverConfig, isLoadingServerConfig } = useSettingsStore();
   const [validationState, setValidationState] = useState<{
     isValidating: boolean;
@@ -24,7 +31,7 @@ export const useApiConfig = () => {
   const isConfigured = Boolean(apiBaseUrl && apiBaseUrl.trim());
   const needsConfiguration = !isConfigured;
 
-  // 不在輸入/變更時主動 check；等存檔觸發 fetchServerConfig() 結束後再同步狀態
+  // Validate API configuration when it changes
   useEffect(() => {
     if (!isConfigured) {
       setValidationState({
@@ -35,33 +42,94 @@ export const useApiConfig = () => {
       return;
     }
 
-    if (isLoadingServerConfig) {
-      setValidationState(prev => ({ ...prev, isValidating: true, error: null }));
+    // 設定頁模式：不主動打 api.getServerConfig()，等存檔觸發 store 的 fetchServerConfig()
+    if (skipAutoValidate) {
+      if (isLoadingServerConfig) {
+        setValidationState(prev => ({ ...prev, isValidating: true, error: null }));
+      }
       return;
     }
 
-    if (serverConfig) {
-      setValidationState({
-        isValidating: false,
-        isValid: true,
-        error: null,
-      });
-    } else {
-      setValidationState({
-        isValidating: false,
-        isValid: false,
-        error: '无法获取服务器配置',
-      });
-    }
-  }, [apiBaseUrl, isConfigured, isLoadingServerConfig, serverConfig]);
+    const validateConfig = async () => {
+      setValidationState(prev => ({ ...prev, isValidating: true, error: null }));
 
-  return {
+      try {
+        await api.getServerConfig();
+        setValidationState({
+          isValidating: false,
+          isValid: true,
+          error: null,
+        });
+      } catch (error) {
+        let errorMessage = '服务器连接失败';
+
+        if (error instanceof Error) {
+          switch (error.message) {
+            case 'API_URL_NOT_SET':
+              errorMessage = 'API地址未设置';
+              break;
+            case 'UNAUTHORIZED':
+              errorMessage = '服务器认证失败';
+              break;
+            default:
+              if (error.message.includes('Network')) {
+                errorMessage = '网络连接失败，请检查网络或服务器地址';
+              } else if (error.message.includes('timeout')) {
+                errorMessage = '连接超时，请检查服务器地址';
+              } else if (error.message.includes('404')) {
+                errorMessage = '服务器地址无效，请检查API路径';
+              } else if (error.message.includes('500')) {
+                errorMessage = '服务器内部错误';
+              }
+              break;
+          }
+        }
+
+        setValidationState({
+          isValidating: false,
+          isValid: false,
+          error: errorMessage,
+        });
+      }
+    };
+
+    // Only validate if not already loading server config
+    if (!isLoadingServerConfig) {
+      validateConfig();
+    }
+  }, [apiBaseUrl, isConfigured, isLoadingServerConfig, skipAutoValidate]);
+
+  // Reset validation when server config loading state changes
+  useEffect(() => {
+    if (isLoadingServerConfig) {
+      setValidationState(prev => ({ ...prev, isValidating: true, error: null }));
+    }
+  }, [isLoadingServerConfig]);
+
+  // Update validation state based on server config
+  useEffect(() => {
+    if (!isLoadingServerConfig && isConfigured) {
+      if (serverConfig) {
+        setValidationState(prev => ({ ...prev, isValid: true, error: null }));
+      } else {
+        setValidationState(prev => ({
+          ...prev,
+          isValid: false,
+          error: prev.error || '无法获取服务器配置'
+        }));
+      }
+    }
+  }, [serverConfig, isLoadingServerConfig, isConfigured]);
+
+  const status: ApiConfigStatus = {
     isConfigured,
     isValidating: validationState.isValidating || isLoadingServerConfig,
     isValid: validationState.isValid,
     error: validationState.error,
     needsConfiguration,
   };
+
+  return status;
 };
 
 export const getApiConfigErrorMessage = (status: ApiConfigStatus): string => {
