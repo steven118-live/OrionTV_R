@@ -53,7 +53,7 @@ export const APIConfigSection = forwardRef<APIConfigSectionRef, APIConfigSection
       onBlur?.();
     };
 
-    // TV遥控器事件处理：僅在 TV 且目前不在輸入狀態時才接 select 聚焦輸入框
+    // TV遥控器事件处理
     const handleTVEvent = React.useCallback(
       (event: any) => {
         if (isSectionFocused && event.eventType === "select") {
@@ -66,19 +66,24 @@ export const APIConfigSection = forwardRef<APIConfigSectionRef, APIConfigSection
     const handlePress = () => {
       inputRef.current?.focus();
       onPress?.();
+    }
+
+    useTVEventHandler(handleTVEvent);
+
+    const [selection, setSelection] = useState<{ start: number; end: number }>({
+      start: 0,
+      end: 0,
+    });
+    // 当用户手动移动光标或选中文本时，同步到 state（可选）
+    const onSelectionChange = ({
+      nativeEvent: { selection },
+    }: any) => {
+      setSelection(selection);
     };
 
-    useTVEventHandler(
-      deviceType === "tv" && !isInputFocused ? handleTVEvent : () => {}
-    );
-
     return (
-      <SettingsSection
-        focusable
-        disableTVFocusWrapper
-        onFocus={handleSectionFocus}
-        onBlur={handleSectionBlur}
-        {...(Platform.isTV || deviceType !== "tv" ? undefined : { onPress: handlePress })}
+      <SettingsSection focusable onFocus={handleSectionFocus} onBlur={handleSectionBlur}
+        {...Platform.isTV || deviceType !== 'tv' ? undefined : { onPress: handlePress }}
       >
         <View style={styles.inputContainer}>
           <View style={styles.titleContainer}>
@@ -97,12 +102,21 @@ export const APIConfigSection = forwardRef<APIConfigSectionRef, APIConfigSection
               placeholderTextColor="#888"
               autoCapitalize="none"
               autoCorrect={false}
-              returnKeyType="done"
-              blurOnSubmit={true}
-              onSubmitEditing={() => {
-                inputRef.current?.blur();
+              onFocus={() => {
+                setIsInputFocused(true);
+                // 将光标移动到文本末尾
+                const end = apiBaseUrl.length;
+                setSelection({ start: end, end: end });
+                // 有时需要延迟一下，让系统先完成 focus 再设置 selection
+                //（在 Android 上更可靠）
+                setTimeout(() => {
+                  // 对于受控的 selection 已经生效，这里仅作保险
+                  inputRef.current?.setNativeProps({ selection: { start: end, end: end } });
+                }, 0);
               }}
-              onFocus={() => setIsInputFocused(true)}
+              selection={selection}
+              onSelectionChange={onSelectionChange} // 可选
+
               onBlur={() => setIsInputFocused(false)}
             />
           </Animated.View>

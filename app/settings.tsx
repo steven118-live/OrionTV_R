@@ -55,13 +55,7 @@ export default function SettingsScreen() {
   const saveButtonRef = useRef<any>(null);
   const apiSectionRef = useRef<any>(null);
   const liveStreamSectionRef = useRef<any>(null);
-  const {
-    enableHeaderAutoHide,
-    aiMode,
-    setAIMode,
-    showPlayerClock,
-    togglePlayerClock,
-  } = useUIStore();
+  const { enableHeaderAutoHide, aiMode, setAIMode } = useUIStore();
 
   useEffect(() => {
     loadSettings();
@@ -110,7 +104,7 @@ export default function SettingsScreen() {
   };
 
   const rawSections = [
-    // 1. 自動隱藏頂部欄
+  // 第一項：自動隱藏頂部欄（跟其他項目共用風格）
     {
       component: (
         <UIHeaderAutoHideSection
@@ -124,35 +118,7 @@ export default function SettingsScreen() {
       key: "ui-header-auto-hide",
     },
 
-    // 2. 播放時顯示時間（即時生效）
-    {
-      component: (
-        <View style={{ marginBottom: spacing }}>
-          <ThemedText style={{ color: "#fff", fontSize: 18, marginBottom: spacing / 2 }}>
-            播放時顯示時間（即時生效）
-          </ThemedText>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: spacing, flexWrap: "wrap" }}>
-            <StyledButton
-              text={showPlayerClock ? "已開啟 (On)" : "已關閉 (Off)"}
-              variant={showPlayerClock ? "primary" : "ghost"}
-              style={{
-                backgroundColor: showPlayerClock ? "#4CAF50" : undefined,
-                minWidth: 140,
-              }}
-              onPress={togglePlayerClock}
-            />
-            <ThemedText style={{ color: "#aaa", fontSize: 13 }}>
-              {showPlayerClock
-                ? "播放影片時將於右上角顯示目前時間"
-                : "播放影片時不顯示右上角時間"}
-            </ThemedText>
-          </View>
-        </View>
-      ),
-      key: "player-clock",
-    },
-
-    // 3. 性能模式選擇（即時生效）
+    // 2. 性能模式選擇（即時生效）
     {
       component: (
         <View style={{ marginBottom: spacing * 2 }}>
@@ -187,13 +153,13 @@ export default function SettingsScreen() {
       key: "performance-mode",
     },
 
-    // 4. 其他原有項目
+    // 3. 其他原有項目
     deviceType !== "mobile" && {
       component: (
         <RemoteInputSection
           onChanged={markAsChanged}
           onFocus={() => {
-            setCurrentFocusIndex(3);
+            setCurrentFocusIndex(2);
             setCurrentSection("remote");
           }}
         />
@@ -207,7 +173,7 @@ export default function SettingsScreen() {
           onChanged={markAsChanged}
           hideDescription={deviceType === "mobile"}
           onFocus={() => {
-            setCurrentFocusIndex(4);
+            setCurrentFocusIndex(3);
             setCurrentSection("api");
           }}
         />
@@ -220,7 +186,7 @@ export default function SettingsScreen() {
           ref={liveStreamSectionRef}
           onChanged={markAsChanged}
           onFocus={() => {
-            setCurrentFocusIndex(5);
+            setCurrentFocusIndex(4);
             setCurrentSection("livestream");
           }}
         />
