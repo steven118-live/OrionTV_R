@@ -5,7 +5,6 @@ import { Home, Heart, Search, Settings, Tv } from 'lucide-react-native';
 import { ThemedText } from '@/components/ThemedText';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { DeviceUtils } from '@/utils/DeviceUtils';
-import { useUpdateStore } from '@/stores/updateStore';
 
 interface NavigationItem {
   name: string;
@@ -58,19 +57,13 @@ export const MobileBottomNavigation: React.FC<MobileBottomNavigationProps> = ({
   const pathname = usePathname();
   const responsiveConfig = useResponsiveLayout();
 
-  // 訂閱 updateStore，只在有新版時於設定圖示右上角顯示小紅點
-  // （欄位名稱依 updateStore 實際定義相容 updateAvailable / hasUpdate）
-  const hasNewVersion = useUpdateStore((state: any) =>
-    Boolean(state.updateAvailable ?? state.hasUpdate)
-  );
-
   // Only show on mobile devices
   if (responsiveConfig.deviceType !== 'mobile') {
     return null;
   }
 
   // 在手机端过滤掉直播 tab
-  const filteredNavigationItems = navigationItems.filter(item =>
+  const filteredNavigationItems = navigationItems.filter(item => 
     responsiveConfig.deviceType !== 'mobile' || item.name !== 'live'
   );
 
@@ -105,7 +98,6 @@ export const MobileBottomNavigation: React.FC<MobileBottomNavigationProps> = ({
       {filteredNavigationItems.map((item) => {
         const isActive = isActiveRoute(item.route);
         const IconComponent = item.icon;
-        const showUpdateDot = item.name === 'settings' && hasNewVersion;
 
         return (
           <TouchableOpacity
@@ -114,20 +106,10 @@ export const MobileBottomNavigation: React.FC<MobileBottomNavigationProps> = ({
             onPress={() => handleNavigation(item.route)}
             activeOpacity={0.7}
           >
-            <View style={styles.iconWrapper}>
-              <IconComponent
-                size={24}
-                color={isActive ? activeColor : inactiveColor}
-              />
-              {showUpdateDot && (
-                <View
-                  style={[
-                    styles.updateDot,
-                    { borderColor: backgroundColor },
-                  ]}
-                />
-              )}
-            </View>
+            <IconComponent
+              size={24}
+              color={isActive ? activeColor : inactiveColor}
+            />
             <ThemedText
               style={[
                 styles.tabLabel,
@@ -160,24 +142,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 4,
     minHeight: DeviceUtils.getMinTouchTargetSize(),
-  },
-  iconWrapper: {
-    position: 'relative',
-    width: 24,
-    height: 24,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  updateDot: {
-    position: 'absolute',
-    top: -2,
-    right: -3,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#FF3B30',
-    borderWidth: 1,
-    zIndex: 10,
   },
   tabLabel: {
     fontSize: 11,

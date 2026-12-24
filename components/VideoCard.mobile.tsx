@@ -45,7 +45,6 @@ const VideoCardMobile = forwardRef<View, VideoCardMobileProps>(
       onRecordDeleted,
       api,
       playTime = 0,
-      totalEpisodes,
     }: VideoCardMobileProps,
     ref
   ) => {
@@ -124,51 +123,50 @@ const VideoCardMobile = forwardRef<View, VideoCardMobileProps>(
         >
           <View style={styles.card}>
             <Image source={{ uri: api.getImageProxyUrl(poster) }} style={styles.poster} />
-
-            {episodeIndex !== undefined && totalEpisodes !== undefined && totalEpisodes > 1 && (
-              <View style={styles.episodeBadge}>
-                <ThemedText style={styles.badgeText}>{episodeIndex}/{totalEpisodes}</ThemedText>
-              </View>
-            )}
-
+            
+            {/* 进度条 */}
             {isContinueWatching && (
               <View style={styles.progressContainer}>
                 <View style={[styles.progressBar, { width: `${(progress || 0) * 100}%` }]} />
               </View>
             )}
 
+            {/* 继续观看标识 */}
             {isContinueWatching && (
               <View style={styles.continueWatchingBadge}>
                 <Play size={12} color="#ffffff" fill="#ffffff" />
-                <ThemedText style={styles.continueWatchingText}>继续</ThemedText>
+                <Text style={styles.continueWatchingText}>继续</Text>
               </View>
             )}
 
+            {/* 评分 */}
             {rate && (
               <View style={styles.ratingContainer}>
                 <Star size={10} color="#FFD700" fill="#FFD700" />
-                <ThemedText style={styles.ratingText}>{rate}</ThemedText>
+                <Text style={styles.ratingText}>{rate}</Text>
               </View>
             )}
 
+            {/* 年份 */}
             {year && (
               <View style={styles.yearBadge}>
-                <ThemedText style={styles.badgeText}>{year}</ThemedText>
+                <Text style={styles.badgeText}>{year}</Text>
               </View>
             )}
 
+            {/* 来源 */}
             {sourceName && (
               <View style={styles.sourceNameBadge}>
-                <ThemedText style={styles.badgeText}>{sourceName}</ThemedText>
+                <Text style={styles.badgeText}>{sourceName}</Text>
               </View>
             )}
           </View>
 
           <View style={styles.infoContainer}>
-            <ThemedText numberOfLines={2} style={{ color: '#FFFFFF', backgroundColor: 'transparent' }}>{title}</ThemedText>
+            <ThemedText numberOfLines={2} style={styles.title}>{title}</ThemedText>
             {isContinueWatching && (
-              <ThemedText style={{ color: '#FFFFFF', backgroundColor: 'transparent' }} numberOfLines={1}>
-                第{episodeIndex!}集 {Math.round((progress || 0) * 100)}%
+              <ThemedText style={styles.continueLabel} numberOfLines={1}>
+                第{episodeIndex! + 1}集 {Math.round((progress || 0) * 100)}%
               </ThemedText>
             )}
           </View>
@@ -283,17 +281,6 @@ const createMobileStyles = (cardWidth: number, cardHeight: number, spacing: numb
     continueLabel: {
       color: Colors.dark.primary,
       fontSize: 11,
-    },
-    episodeBadge: {
-      position: "absolute",
-      top: "35%",
-      left: "50%",
-      transform: [{ translateX: -24 }, { translateY: -10 }],
-      backgroundColor: "rgba(0, 0, 0, 0.7)",
-      borderRadius: 6,
-      paddingHorizontal: 8,
-      paddingVertical: 4,
-      zIndex: 10,
     },
   });
 };
