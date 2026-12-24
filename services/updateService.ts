@@ -206,8 +206,8 @@ class UpdateService {
     // ③ 只在 Android 里执行
     if (Platform.OS === 'android') {
       try {
-        const flags = FLAG_ACTIVITY_NEW_TASK | FLAG_GRANT_READ_URI_PERMISSION;
-
+        //const flags = FLAG_ACTIVITY_NEW_TASK | FLAG_GRANT_READ_URI_PERMISSION;
+        const flags = 1 | 0x00000010;   // 1 | 16
         await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
           data: contentUri,
           type: ANDROID_MIME_TYPE,
