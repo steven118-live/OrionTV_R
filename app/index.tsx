@@ -1,4 +1,4 @@
-// app/index.tsx （行為完全一致 + 核心問題修復版）
+// app/index.tsx （僅改 index.tsx：保留 Auto-Hide / AI Mode，收斂初始化與渲染守衛）
 import React, { useEffect, useCallback, useRef, useState, useMemo } from "react";
 import {
   View,
@@ -39,6 +39,7 @@ export default function HomeScreen() {
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const fadeHeaderAnim = useRef(new Animated.Value(1)).current;
+  const headerTargetRef = useRef<number>(1);
   const headerTranslateY = fadeHeaderAnim.interpolate({
     inputRange: [0, 1],
     outputRange: [-100, 0],
@@ -62,7 +63,6 @@ export default function HomeScreen() {
     clearError,
   } = useHomeStore();
   const { isLoggedIn, logout } = useAuthStore();
-  const isLoggedInState = useAuthStore((state) => state.isLoggedIn);
   const updateAvailable = useUpdateStore((state) => state.updateAvailable);
   const apiConfigStatus = useApiConfig();
   const flatListRef = useRef<FlatList>(null);
@@ -80,24 +80,28 @@ export default function HomeScreen() {
   const isLandscape = width > height;
   const orientationKey = isLandscape ? "landscape" : "portrait";
   const enableHeaderAutoHide = useUIStore((state) => state.enableHeaderAutoHide);
-  // 加這行（在 orientationKey ＆ enableHeaderAutoHide 下面）
-  const headerPadding = enableHeaderAutoHide && hideUI
-  ? (isTV ? Math.max(120, height * 0.18) : Math.max(100, height * 0.15))
-  : 0;
-  const aiMode = useUIStore((state) => state.aiMode);
+  const headerPadding =
+    enableHeaderAutoHide && hideUI
+      ? isTV
+        ? Math.max(120, height * 0.18)
+        : Math.max(100, height * 0.15)
+      : 0;
+  const aiMode: AIMode = useUIStore((state) => state.aiMode);
 
-  const getVisibleRows = () => {
+  const getVisibleRows = useCallback(() => {
     let baseRows = isTV ? 1.5 : 2.5;
     if (hideUI) baseRows += 0.5;
     switch (aiMode) {
-     case "low":
-       return baseRows;
-     case "balanced":
-       return baseRows * 1.5;
-     case "high":
-       return baseRows * 2;
+      case "low":
+        return baseRows;
+      case "balanced":
+        return baseRows * 1.5;
+      case "high":
+        return baseRows * 2;
+      default:
+        return baseRows * 1.5;
     }
-  };
+  }, [isTV, hideUI, aiMode]);
 
   const visibleRows = getVisibleRows() ?? (isTV ? 4 : 6);
   const itemsPerRow = isTV ? 5 : columns;
@@ -107,73 +111,90 @@ export default function HomeScreen() {
   const onEndReachedThreshold = Math.min(LOAD_MORE_THRESHOLD / Math.max(visibleHeight, 1), 0.9);
 
   // 完全動態性能參數（根據 AI_MODE + 可見區域自動調整）
-  // 完全正確的 AI 記憶體保護模式切換
   const performanceParams = useMemo(() => {
-    const cardsInFirstScreen = Math.ceil(visibleRows * itemsPerRow * 1.5); // 基礎值：1.5 屏
+    const cardsInFirstScreen = Math.ceil(visibleRows * itemsPerRow * 1.5);
 
-    // 三種等級，差異要夠明顯才有用！
     const config = {
       low: {
-        initial: Math.floor(cardsInFirstScreen * 0.6),   // 超省：只渲染 0.6 屏
-        batch: Math.max(4, itemsPerRow),                  // 最小批次
-        window: 7,                                        // 極小虛擬化窗口
+        initial: Math.floor(cardsInFirstScreen * 0.6),
+        batch: Math.max(4, itemsPerRow),
+        window: 7,
       },
       balanced: {
-        initial: cardsInFirstScreen,                      // 標準：1.5 屏（你原本的設計）
+        initial: cardsInFirstScreen,
         batch: itemsPerRow * 3,
         window: Math.max(11, Math.ceil(visibleRows * 4) + 1),
       },
       high: {
-        initial: cardsInFirstScreen * 3,                  // 極致：4.5 屏一次渲染
-        batch: itemsPerRow * 8,                           // 超大批次
-        window: 31,                                       // 超大窗口，幾乎不虛擬化
+        initial: cardsInFirstScreen * 3,
+        batch: itemsPerRow * 8,
+        window: 31,
       },
     };
 
-    return config[aiMode]; // 改成 aiMode
-  }, [visibleRows, itemsPerRow, aiMode]); // 依賴加上 aiMode
+    return config[aiMode];
+  }, [visibleRows, itemsPerRow, aiMode]);
 
-  const getContentGap = () => {
+  const getContentGap = useCallback(() => {
     if (!isTV) return spacing;
     const CARD_WIDTH = width / 5;
     const totalColumns = 5;
     const leftover = width - CARD_WIDTH * totalColumns;
     return leftover / (totalColumns + 1);
-  };
+  }, [isTV, spacing, width]);
 
+  // 僅依賴既有 apiConfigStatus 狀態守衛做首頁初始化，不另外發起第二輪 API 檢查
   useEffect(() => {
+    let cancelled = false;
+
     if (apiConfigStatus.needsConfiguration) return;
-    if (apiConfigStatus.isValid === false && !hasShownInvalidToast.current) {
-      ToastAndroid.show("目前检查API服务器中..请稍待", ToastAndroid.LONG); //LONG SHORT
-      hasShownInvalidToast.current = true;
+    if (apiConfigStatus.isValidating) return;
+
+    if (apiConfigStatus.isValid === false) {
+      if (!hasShownInvalidToast.current) {
+        ToastAndroid.show("目前检查API服务器中..请稍待", ToastAndroid.LONG);
+        hasShownInvalidToast.current = true;
+      }
       return;
     }
-    if (apiConfigStatus.isValid === true) {
-      hasShownInvalidToast.current = false;
-    }
+
+    if (apiConfigStatus.isValid !== true) return;
+    hasShownInvalidToast.current = false;
+
     if (hasInitialized.current) return;
+
     const initialize = async () => {
       try {
         await refreshPlayRecords();
-        if (isLoggedInState) {
+        if (cancelled) return;
+
+        if (isLoggedIn) {
           useHomeStore.getState().initEpisodeSelection();
-          await new Promise(resolve => setTimeout(resolve, 350)); // 延遲 50ms
+          await new Promise((resolve) => setTimeout(resolve, 350));
+          if (cancelled) return;
+
           useHomeStore.getState().initEpisodeSelection();
           hasInitialized.current = true;
           setInitReady(true);
-          void checkForUpdateOnceAfterInit(); // 首頁初始化完成後僅執行一次靜默檢查
+          void checkForUpdateOnceAfterInit();
         }
       } catch (err) {
         console.error("Home 初始化失败", err);
         hasInitialized.current = false;
       }
     };
+
     initialize();
+
+    return () => {
+      cancelled = true;
+    };
   }, [
     apiConfigStatus.needsConfiguration,
     apiConfigStatus.isValid,
     apiConfigStatus.isValidating,
-    isLoggedInState,
+    isLoggedIn,
+    refreshPlayRecords,
   ]);
 
   useFocusEffect(
@@ -194,8 +215,11 @@ export default function HomeScreen() {
         if (hideUI) setHideUI(false);
 
         if (isTV || isTablet) {
-          Animated.timing(fadeHeaderAnim, { toValue: 1, duration: 300, useNativeDriver: true }).start(() => {
-            // 清理之前的 timeout（防止重複聚焦）
+          Animated.timing(fadeHeaderAnim, {
+            toValue: 1,
+            duration: 300,
+            useNativeDriver: true,
+          }).start(() => {
             if (timeoutId) clearTimeout(timeoutId);
             timeoutId = setTimeout(() => {
               firstCategoryButtonRef.current?.focus?.();
@@ -203,7 +227,6 @@ export default function HomeScreen() {
           });
         }
 
-        // 3. 雙擊退出邏輯
         const now = Date.now();
         if (!backPressTimeRef.current || now - backPressTimeRef.current > 2000) {
           backPressTimeRef.current = now;
@@ -234,14 +257,14 @@ export default function HomeScreen() {
       selectCategory({ ...selectedCategory, tag: defaultTag });
       return;
     }
-    // 只有在API配置完成且分類有效時才獲取數據
-    if (apiConfigStatus.isConfigured && !apiConfigStatus.needsConfiguration) {
-      // 對於有標籤的分類，需要確保有標籤才獲取數據
+    if (
+      apiConfigStatus.isConfigured &&
+      !apiConfigStatus.needsConfiguration &&
+      !apiConfigStatus.isValidating
+    ) {
       if (selectedCategory.tags && selectedCategory.tag) {
         fetchInitialData();
-      }
-      // 對於無標籤的分類，直接獲取數據
-      else if (!selectedCategory.tags) {
+      } else if (!selectedCategory.tags) {
         fetchInitialData();
       }
     }
@@ -250,6 +273,7 @@ export default function HomeScreen() {
     selectedCategory?.tag,
     apiConfigStatus.isConfigured,
     apiConfigStatus.needsConfiguration,
+    apiConfigStatus.isValidating,
     fetchInitialData,
     selectCategory,
   ]);
@@ -258,47 +282,57 @@ export default function HomeScreen() {
     if (apiConfigStatus.needsConfiguration && error) clearError();
   }, [apiConfigStatus.needsConfiguration, error, clearError]);
 
-  // ---- UI 顯示/隱藏控制 ----
-  const handleFocusRow = (rowIndex: number) => {
-    if (!isTV && !isTablet) return;
-    if (!initReady) return;
-    if (!enableHeaderAutoHide) return; // 關鍵：關閉時不隱藏
+  // ---- UI 顯示/隱藏控制（Auto-Hide） ----
+  const handleFocusRow = useCallback(
+    (rowIndex: number) => {
+      if (!isTV && !isTablet) return;
+      if (!initReady) return;
+      if (!enableHeaderAutoHide) return;
 
-    const prevRow = prevRowRef.current;
-    // ----------------------------------------------------------------------
-    // 1. 向下移動 (隱藏 Header)
-    // ----------------------------------------------------------------------
-    if (rowIndex > prevRow && rowIndex > 0) {
-      if (!hideUI) {
-        setHideUI(true);
-        Animated.timing(fadeHeaderAnim, { toValue: 0, duration: 300, useNativeDriver: true }).start();
+      const prevRow = prevRowRef.current;
+      if (rowIndex > prevRow && rowIndex > 0) {
+        if (!hideUI) {
+          setHideUI(true);
+          headerTargetRef.current = 0;
+          Animated.timing(fadeHeaderAnim, {
+            toValue: 0,
+            duration: 300,
+            useNativeDriver: true,
+          }).start();
+        }
+      } else if (rowIndex === 0 && hideUI) {
+        setHideUI(false);
+        headerTargetRef.current = 1;
+        Animated.timing(fadeHeaderAnim, {
+          toValue: 1,
+          duration: 300,
+          useNativeDriver: true,
+        }).start(() => {
+          flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
+        });
       }
-    // ----------------------------------------------------------------------
-    // 2. 向上移動到頂部 (修正處)
-    // ----------------------------------------------------------------------
-    // 只有當焦點回到最頂部的 Row 0 時，才執行取消隱藏的操作。
-    } else if (rowIndex === 0 && hideUI) { // *** 關鍵修正：將 <= 1 改為 === 0 ***
-      setHideUI(false);
-      Animated.timing(fadeHeaderAnim, { toValue: 1, duration: 300, useNativeDriver: true }).start(() => {
-       flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
-      });
-    }
-    prevRowRef.current = rowIndex;
-  };
+      prevRowRef.current = rowIndex;
+    },
+    [isTV, isTablet, initReady, enableHeaderAutoHide, hideUI, fadeHeaderAnim]
+  );
 
   useEffect(() => {
     if (!enableHeaderAutoHide) {
-      fadeHeaderAnim.setValue(1);        // 強制顯示
-      setHideUI(false);                  // 強制取消隱藏狀態
+      headerTargetRef.current = 1;
+      fadeHeaderAnim.setValue(1);
+      setHideUI(false);
       return;
     }
-    // 核心修復：僅在值真正改變時才執行動畫，防止重渲染干擾播放器
     const targetValue = hideUI ? 0 : 1;
-    // @ts-ignore - 讀取動畫當前值，避免重複觸發
-    if (fadeHeaderAnim._value !== targetValue) {
-      Animated.timing(fadeHeaderAnim, { toValue: targetValue, duration: 300, useNativeDriver: true }).start();
+    if (headerTargetRef.current !== targetValue) {
+      headerTargetRef.current = targetValue;
+      Animated.timing(fadeHeaderAnim, {
+        toValue: targetValue,
+        duration: 300,
+        useNativeDriver: true,
+      }).start();
     }
-  }, [hideUI, enableHeaderAutoHide]);
+  }, [hideUI, enableHeaderAutoHide, fadeHeaderAnim]);
 
   useEffect(() => {
     if (!loading && contentData.length > 0) {
@@ -308,37 +342,118 @@ export default function HomeScreen() {
     }
   }, [loading, contentData.length, fadeAnim]);
 
-  const handleCategorySelect = (category: Category) => {
-    setSelectedTag(null);
-    selectCategory(category);
-  };
+  const handleCategorySelect = useCallback(
+    (category: Category) => {
+      setSelectedTag(null);
+      selectCategory(category);
+    },
+    [selectCategory]
+  );
 
-  const handleTagSelect = (tag: string) => {
-    setSelectedTag(tag);
-    if (selectedCategory) selectCategory({ ...selectedCategory, tag });
-  };
+  const handleTagSelect = useCallback(
+    (tag: string) => {
+      setSelectedTag(tag);
+      if (selectedCategory) selectCategory({ ...selectedCategory, tag });
+    },
+    [selectedCategory, selectCategory]
+  );
 
-  const handleSettingsPress = () => {
+  const handleSettingsPress = useCallback(() => {
     router.push("/settings");
-  };
+  }, [router]);
 
-  // 關鍵修正2：第一個分類按鈕加上 ref + 首屏焦點
-  const renderCategory = ({ item, index }: { item: Category; index: number }) => {
-    const isSelected = selectedCategory?.title === item.title;
-    return (
-      <StyledButton
-        ref={index === 0 ? firstCategoryButtonRef : null}
-        hasTVPreferredFocus={index === 0}
-        text={item.title}
-        onPress={() => handleCategorySelect(item)}
-        isSelected={isSelected}
-        style={dynamicStyles.categoryButton}
-        textStyle={dynamicStyles.categoryText}
-      />
-    );
-  };
+  const dynamicStyles = useMemo(
+    () =>
+      StyleSheet.create({
+        container: {
+          flex: 1,
+          paddingTop:
+            deviceType === "mobile"
+              ? insets.top
+              : deviceType === "tablet"
+                ? insets.top + 20
+                : 40,
+        },
+        headerContainer: {
+          flexDirection: "row",
+          justifyContent: "space-between",
+          alignItems: "center",
+          paddingHorizontal: spacing * 1.5,
+          marginBottom: spacing,
+        },
+        headerTitle: {
+          fontSize: deviceType === "mobile" ? 24 : deviceType === "tablet" ? 28 : 32,
+          fontWeight: "bold",
+          paddingTop: 16,
+        },
+        rightHeaderButtons: {
+          flexDirection: "row",
+          alignItems: "center",
+        },
+        iconButton: {
+          borderRadius: 30,
+          marginLeft: spacing / 2,
+        },
+        updateIconWrap: {
+          position: "relative",
+        },
+        redDot: {
+          position: "absolute",
+          top: -2,
+          right: -3,
+          width: 8,
+          height: 8,
+          borderRadius: 4,
+          backgroundColor: "#EF4444",
+        },
+        categoryContainer: {
+          paddingBottom: spacing / 2,
+        },
+        categoryListContent: {
+          paddingHorizontal: spacing,
+        },
+        categoryButton: {
+          paddingHorizontal: isTV ? spacing / 4 : spacing / 2,
+          paddingVertical: spacing / 2,
+          borderRadius: deviceType === "mobile" ? 6 : 8,
+          marginHorizontal: isTV ? spacing / 4 : spacing / 2,
+        },
+        categoryText: {
+          fontSize: deviceType === "mobile" ? 14 : 16,
+          fontWeight: "500",
+        },
+        contentContainer: {
+          flex: 1,
+        },
+      }),
+    [deviceType, insets.top, spacing, isTV]
+  );
 
-  const renderContentItem = useCallback(({ item, index }: { item: RowItem; index: number }) => {
+  const renderCategory = useCallback(
+    ({ item, index }: { item: Category; index: number }) => {
+      const isSelected = selectedCategory?.title === item.title;
+      return (
+        <StyledButton
+          ref={index === 0 ? firstCategoryButtonRef : null}
+          hasTVPreferredFocus={index === 0}
+          text={item.title}
+          onPress={() => handleCategorySelect(item)}
+          isSelected={isSelected}
+          style={dynamicStyles.categoryButton}
+          textStyle={dynamicStyles.categoryText}
+        />
+      );
+    },
+    [
+      selectedCategory?.title,
+      handleCategorySelect,
+      dynamicStyles.categoryButton,
+      dynamicStyles.categoryText,
+    ]
+  );
+
+  const renderContentItem = useCallback(
+    ({ item, index }: { item: RowItem; index: number }) => {
       const rowIndex = Math.floor(index / itemsPerRow);
       return (
         <View style={{ flex: 1 / itemsPerRow, padding: spacing / 2 }}>
@@ -347,179 +462,155 @@ export default function HomeScreen() {
             api={api}
             onRecordDeleted={fetchInitialData}
             onFocus={
-              !isMobile && enableHeaderAutoHide
-                ? () => handleFocusRow(rowIndex)
-                : undefined
+              !isMobile && enableHeaderAutoHide ? () => handleFocusRow(rowIndex) : undefined
             }
           />
         </View>
       );
     },
-    // 關鍵！加上 hideUI
-    [itemsPerRow, spacing, api, fetchInitialData, isMobile, enableHeaderAutoHide, handleFocusRow, hideUI]
+    [itemsPerRow, spacing, fetchInitialData, isMobile, enableHeaderAutoHide, handleFocusRow]
   );
 
-  const renderFooter = () => {
+  const renderFooter = useCallback(() => {
     if (!loadingMore) return null;
     return (
       <View style={{ paddingVertical: spacing * 2, alignItems: "center" }}>
         <ActivityIndicator size="large" />
       </View>
     );
-  };
-  const shouldShowApiConfig = apiConfigStatus.needsConfiguration && selectedCategory && !selectedCategory.tags;
-  // ... 你的 renderHeader、HeaderAndCategory、dynamicStyles 全部保持不變
-  const renderHeader = () => {
-    if (deviceType === "mobile") {
-      // 移动端不显示顶部导航，使用底部Tab导航
-      return null;
-    }
+  }, [loadingMore, spacing]);
 
-    return (
-      <View style={dynamicStyles.headerContainer}>
-        <View style={{ flexDirection: "row", alignItems: "center" }}>
-          <ThemedText style={dynamicStyles.headerTitle}>首页</ThemedText>
-          <Pressable
-            android_ripple={Platform.isTV || deviceType !== "tv" ? { color: "transparent" } : { color: Colors.dark.link }}
-            style={{ marginLeft: 20 }}
-            onPress={() => router.push("/live")}
-          >
-            {({ focused }) => <ThemedText style={[dynamicStyles.headerTitle, { color: focused ? "white" : "grey" }]}>直播</ThemedText>}
-          </Pressable>
-        </View>
-        <View style={dynamicStyles.rightHeaderButtons}>
-          <StyledButton style={dynamicStyles.iconButton} onPress={() => router.push("/favorites")} variant="ghost">
-            <Heart color={colorScheme === "dark" ? "white" : "black"} size={24} />
-          </StyledButton>
-          <StyledButton
-            style={dynamicStyles.iconButton}
-            onPress={() => router.push({ pathname: "/search" })}
-            variant="ghost"
-          >
-            <Search color={colorScheme === "dark" ? "white" : "black"} size={24} />
-          </StyledButton>
-          <StyledButton style={dynamicStyles.iconButton} onPress={handleSettingsPress} variant="ghost">
-            <View style={dynamicStyles.updateIconWrap}>
-              <Settings color={colorScheme === "dark" ? "white" : "black"} size={24} />
-              {updateAvailable && <View style={dynamicStyles.redDot} />}
+  const shouldShowApiConfig =
+    apiConfigStatus.needsConfiguration && selectedCategory && !selectedCategory.tags;
+
+  const headerAndCategoryElement = useMemo(
+    () => (
+      <Animated.View
+        style={{
+          opacity: enableHeaderAutoHide ? fadeHeaderAnim : 1,
+          transform: [{ translateY: enableHeaderAutoHide ? headerTranslateY : 0 }],
+        }}
+      >
+        {deviceType === "mobile" && <StatusBar barStyle="light-content" />}
+        {(enableHeaderAutoHide ? !hideUI : true) && deviceType !== "mobile" && (
+          <View style={dynamicStyles.headerContainer}>
+            <View style={{ flexDirection: "row", alignItems: "center" }}>
+              <ThemedText style={dynamicStyles.headerTitle}>首页</ThemedText>
+              <Pressable
+                android_ripple={
+                  Platform.isTV || deviceType !== "tv"
+                    ? { color: "transparent" }
+                    : { color: Colors.dark.link }
+                }
+                style={{ marginLeft: 20 }}
+                onPress={() => router.push("/live")}
+              >
+                {({ focused }) => (
+                  <ThemedText
+                    style={[dynamicStyles.headerTitle, { color: focused ? "white" : "grey" }]}
+                  >
+                    直播
+                  </ThemedText>
+                )}
+              </Pressable>
             </View>
-          </StyledButton>
-          {isLoggedIn && (
-            <StyledButton style={dynamicStyles.iconButton} onPress={logout} variant="ghost">
-              <LogOut color={colorScheme === "dark" ? "white" : "black"} size={24} />
-            </StyledButton>
-          )}
-        </View>
-      </View>
-    );
-  };
-
-  // 动态样式
-  const dynamicStyles = StyleSheet.create({
-    container: {
-      flex: 1,
-      paddingTop: deviceType === "mobile" ? insets.top : deviceType === "tablet" ? insets.top + 20 : 40,
-    },
-    headerContainer: {
-      flexDirection: "row",
-      justifyContent: "space-between",
-      alignItems: "center",
-      paddingHorizontal: spacing * 1.5,
-      marginBottom: spacing,
-    },
-    headerTitle: {
-      fontSize: deviceType === "mobile" ? 24 : deviceType === "tablet" ? 28 : 32,
-      fontWeight: "bold",
-      paddingTop: 16,
-    },
-    rightHeaderButtons: {
-      flexDirection: "row",
-      alignItems: "center",
-    },
-    iconButton: {
-      borderRadius: 30,
-      marginLeft: spacing / 2,
-    },
-    updateIconWrap: {
-      position: "relative",
-    },
-    redDot: {
-      position: "absolute",
-      top: -2,
-      right: -3,
-      width: 8,
-      height: 8,
-      borderRadius: 4,
-      backgroundColor: "#EF4444",
-    },
-    categoryContainer: {
-      paddingBottom: spacing / 2,
-    },
-    categoryListContent: {
-      paddingHorizontal: spacing,
-    },
-    categoryButton: {
-      paddingHorizontal: isTV ? spacing / 4 : spacing / 2,
-      paddingVertical: spacing / 2,
-      borderRadius: deviceType === "mobile" ? 6 : 8,
-      marginHorizontal: isTV ? spacing / 4 : spacing / 2,
-    },
-    categoryText: {
-      fontSize: deviceType === "mobile" ? 14 : 16,
-      fontWeight: "500",
-    },
-    contentContainer: {
-      flex: 1,
-    },
-  });
-
-  const HeaderAndCategory = () => (
-    <Animated.View style={{
-      opacity: enableHeaderAutoHide ? fadeHeaderAnim : 1,
-      transform: [{ translateY: enableHeaderAutoHide ? headerTranslateY : 0 }],
-    }}>
-      {deviceType === "mobile" && <StatusBar barStyle="light-content" />}
-      {(enableHeaderAutoHide ? !hideUI : true) && renderHeader()}
-      {(enableHeaderAutoHide ? !hideUI : true) && (
-        <View style={dynamicStyles.categoryContainer}>
-          <FlatList
-            data={categories}
-            renderItem={renderCategory}
-            keyExtractor={(item) => item.title}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={dynamicStyles.categoryListContent}
-          />
-        </View>
-      )}
-      {(enableHeaderAutoHide ? !hideUI : true) && selectedCategory?.tags && (
-        <View style={dynamicStyles.categoryContainer}>
-          <FlatList
-            data={selectedCategory.tags}
-            renderItem={({ item, index }) => (
+            <View style={dynamicStyles.rightHeaderButtons}>
               <StyledButton
-                hasTVPreferredFocus={index === 0}
-                text={item}
-                onPress={() => handleTagSelect(item)}
-                isSelected={selectedTag === item}
-                style={dynamicStyles.categoryButton}
-                textStyle={dynamicStyles.categoryText}
+                style={dynamicStyles.iconButton}
+                onPress={() => router.push("/favorites")}
                 variant="ghost"
-              />
-            )}
-            keyExtractor={(item) => item}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={dynamicStyles.categoryListContent}
-          />
-        </View>
-      )}
-    </Animated.View>
+              >
+                <Heart color={colorScheme === "dark" ? "white" : "black"} size={24} />
+              </StyledButton>
+              <StyledButton
+                style={dynamicStyles.iconButton}
+                onPress={() => router.push({ pathname: "/search" })}
+                variant="ghost"
+              >
+                <Search color={colorScheme === "dark" ? "white" : "black"} size={24} />
+              </StyledButton>
+              <StyledButton
+                style={dynamicStyles.iconButton}
+                onPress={handleSettingsPress}
+                variant="ghost"
+              >
+                <View style={dynamicStyles.updateIconWrap}>
+                  <Settings color={colorScheme === "dark" ? "white" : "black"} size={24} />
+                  {updateAvailable && <View style={dynamicStyles.redDot} />}
+                </View>
+              </StyledButton>
+              {isLoggedIn && (
+                <StyledButton
+                  style={dynamicStyles.iconButton}
+                  onPress={logout}
+                  variant="ghost"
+                >
+                  <LogOut color={colorScheme === "dark" ? "white" : "black"} size={24} />
+                </StyledButton>
+              )}
+            </View>
+          </View>
+        )}
+        {(enableHeaderAutoHide ? !hideUI : true) && (
+          <View style={dynamicStyles.categoryContainer}>
+            <FlatList
+              data={categories}
+              renderItem={renderCategory}
+              keyExtractor={(item) => item.title}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={dynamicStyles.categoryListContent}
+            />
+          </View>
+        )}
+        {(enableHeaderAutoHide ? !hideUI : true) && selectedCategory?.tags && (
+          <View style={dynamicStyles.categoryContainer}>
+            <FlatList
+              data={selectedCategory.tags}
+              renderItem={({ item, index }) => (
+                <StyledButton
+                  hasTVPreferredFocus={index === 0}
+                  text={item}
+                  onPress={() => handleTagSelect(item)}
+                  isSelected={selectedTag === item}
+                  style={dynamicStyles.categoryButton}
+                  textStyle={dynamicStyles.categoryText}
+                  variant="ghost"
+                />
+              )}
+              keyExtractor={(item) => item}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={dynamicStyles.categoryListContent}
+            />
+          </View>
+        )}
+      </Animated.View>
+    ),
+    [
+      enableHeaderAutoHide,
+      fadeHeaderAnim,
+      headerTranslateY,
+      deviceType,
+      hideUI,
+      dynamicStyles,
+      router,
+      colorScheme,
+      handleSettingsPress,
+      updateAvailable,
+      isLoggedIn,
+      logout,
+      categories,
+      renderCategory,
+      selectedCategory,
+      handleTagSelect,
+      selectedTag,
+    ]
   );
 
   const content = (
     <ThemedView style={[commonStyles.container, dynamicStyles.container]}>
-      <HeaderAndCategory />
+      {headerAndCategoryElement}
       {shouldShowApiConfig ? (
         <View style={commonStyles.center}>
           <ThemedText type="subtitle" style={{ padding: spacing, textAlign: "center" }}>
@@ -551,7 +642,6 @@ export default function HomeScreen() {
         </View>
       ) : (
         <Animated.View style={[dynamicStyles.contentContainer, { opacity: fadeAnim }]}>
-          {/* 關鍵修正4：TV 使用原生 FlatList + orientationKey 防止旋轉崩潰 */}
           {isTV ? (
             <FlatList
               ref={flatListRef}
@@ -560,7 +650,7 @@ export default function HomeScreen() {
               keyExtractor={(item, index) => item.id?.toString() ?? `item-${index}`}
               numColumns={itemsPerRow}
               columnWrapperStyle={{ gap: getContentGap(), paddingHorizontal: getContentGap() }}
-              contentContainerStyle={{ paddingBottom: spacing * 4, paddingTop: headerPadding, }}
+              contentContainerStyle={{ paddingBottom: spacing * 4, paddingTop: headerPadding }}
               onEndReached={loadMoreData}
               onEndReachedThreshold={onEndReachedThreshold}
               ListFooterComponent={renderFooter}
