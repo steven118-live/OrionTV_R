@@ -73,7 +73,6 @@ export default function HomeScreen() {
   const isTV = deviceType === "tv";
   const isTablet = deviceType === "tablet";
   const isMobile = deviceType === "mobile";
-  const hasShownInvalidToast = useRef(false);
   const backPressTimeRef = useRef<number | null>(null);
   const firstCategoryButtonRef = useRef<any>(null);
   const { width, height } = useWindowDimensions();
@@ -143,24 +142,10 @@ export default function HomeScreen() {
     return leftover / (totalColumns + 1);
   }, [isTV, spacing, width]);
 
-  // 僅依賴既有 apiConfigStatus 狀態守衛做首頁初始化，不另外發起第二輪 API 檢查
   useEffect(() => {
     let cancelled = false;
 
     if (apiConfigStatus.needsConfiguration) return;
-    if (apiConfigStatus.isValidating) return;
-
-    if (apiConfigStatus.isValid === false) {
-      if (!hasShownInvalidToast.current) {
-        ToastAndroid.show("目前检查API服务器中..请稍待", ToastAndroid.LONG);
-        hasShownInvalidToast.current = true;
-      }
-      return;
-    }
-
-    if (apiConfigStatus.isValid !== true) return;
-    hasShownInvalidToast.current = false;
-
     if (hasInitialized.current) return;
 
     const initialize = async () => {
@@ -189,13 +174,7 @@ export default function HomeScreen() {
     return () => {
       cancelled = true;
     };
-  }, [
-    apiConfigStatus.needsConfiguration,
-    apiConfigStatus.isValid,
-    apiConfigStatus.isValidating,
-    isLoggedIn,
-    refreshPlayRecords,
-  ]);
+  }, [apiConfigStatus.needsConfiguration, isLoggedIn, refreshPlayRecords]);
 
   useFocusEffect(
     useCallback(() => {
@@ -257,11 +236,7 @@ export default function HomeScreen() {
       selectCategory({ ...selectedCategory, tag: defaultTag });
       return;
     }
-    if (
-      apiConfigStatus.isConfigured &&
-      !apiConfigStatus.needsConfiguration &&
-      !apiConfigStatus.isValidating
-    ) {
+    if (apiConfigStatus.isConfigured && !apiConfigStatus.needsConfiguration) {
       if (selectedCategory.tags && selectedCategory.tag) {
         fetchInitialData();
       } else if (!selectedCategory.tags) {
@@ -273,7 +248,6 @@ export default function HomeScreen() {
     selectedCategory?.tag,
     apiConfigStatus.isConfigured,
     apiConfigStatus.needsConfiguration,
-    apiConfigStatus.isValidating,
     fetchInitialData,
     selectCategory,
   ]);
