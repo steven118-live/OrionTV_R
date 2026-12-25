@@ -5,7 +5,7 @@ import { storageConfig } from "@/services/storageConfig";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Logger from "@/utils/Logger";
 
-const logger = Logger.withTag('SettingsStore');
+const logger = Logger.withTag("SettingsStore");
 
 // 模块级引用：当前正在进行的 fetchServerConfig Promise。
 // 供 authStore.checkLoginStatus 直接 await，避免用固定超时轮询导致冷启动误判。
@@ -37,7 +37,7 @@ interface SettingsState {
   setApiBaseUrl: (url: string) => void;
   setM3uUrl: (url: string) => void;
   setRemoteInputEnabled: (enabled: boolean) => void;
-  saveSettings: () => Promise<void>;
+  saveSettings: (apiBaseUrlOverride?: string) => Promise<void>;
   setVideoSource: (config: { enabledAll: boolean; sources: { [key: string]: boolean } }) => void;
   showModal: () => void;
   hideModal: () => void;
@@ -46,7 +46,6 @@ interface SettingsState {
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   apiBaseUrl: "",
   m3uUrl: "",
-  liveStreamSources: [],
   remoteInputEnabled: false,
   isModalVisible: false,
   serverConfig: null,
@@ -94,20 +93,19 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   setM3uUrl: (url) => set({ m3uUrl: url }),
   setRemoteInputEnabled: (enabled) => set({ remoteInputEnabled: enabled }),
   setVideoSource: (config) => set({ videoSource: config }),
-  saveSettings: async () => {
+  saveSettings: async (apiBaseUrlOverride?: string) => {
     const { apiBaseUrl, m3uUrl, remoteInputEnabled, videoSource } = get();
-    const currentSettings = await SettingsManager.get()
+    const currentSettings = await SettingsManager.get();
     const currentApiBaseUrl = currentSettings.apiBaseUrl;
-    let processedApiBaseUrl = apiBaseUrl.trim();
+
+    let processedApiBaseUrl = (apiBaseUrlOverride ?? apiBaseUrl).trim();
     if (processedApiBaseUrl.endsWith("/")) {
       processedApiBaseUrl = processedApiBaseUrl.slice(0, -1);
     }
 
-    if (!/^https?:\/\//i.test(processedApiBaseUrl)) {
+    if (processedApiBaseUrl && !/^https?:\/\//i.test(processedApiBaseUrl)) {
       const hostPart = processedApiBaseUrl.split("/")[0];
-      // Simple check for IP address format.
       const isIpAddress = /^((\d{1,3}\.){3}\d{1,3})(:\d+)?$/.test(hostPart);
-      // Check if the domain includes a port.
       const hasPort = /:\d+/.test(hostPart);
 
       if (isIpAddress || hasPort) {
@@ -117,19 +115,32 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       }
     }
 
+    // 1. 先存檔
     await SettingsManager.save({
       apiBaseUrl: processedApiBaseUrl,
       m3uUrl,
       remoteInputEnabled,
       videoSource,
     });
-    if ( currentApiBaseUrl !== processedApiBaseUrl) {
-      await AsyncStorage.setItem('authCookies', '');
+
+    if (currentApiBaseUrl !== processedApiBaseUrl) {
+      await AsyncStorage.setItem("authCookies", "");
     }
+
+    // 2. 更新 API client 與 store 內的 apiBaseUrl（標記 loading，避免 _layout.tsx 搶跑）
     api.setBaseUrl(processedApiBaseUrl);
-    // Also update the URL in the state so the input field shows the processed URL
-    set({ isModalVisible: false, apiBaseUrl: processedApiBaseUrl });
-    await get().fetchServerConfig();
+    set({
+      isModalVisible: false,
+      apiBaseUrl: processedApiBaseUrl,
+      isLoadingServerConfig: true,
+    });
+
+    // 3. 保存與狀態更新完成後，最後才 fetchServerConfig()
+    if (processedApiBaseUrl) {
+      await get().fetchServerConfig();
+    } else {
+      set({ serverConfig: null, isLoadingServerConfig: false });
+    }
   },
   showModal: () => set({ isModalVisible: true }),
   hideModal: () => set({ isModalVisible: false }),

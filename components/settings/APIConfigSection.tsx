@@ -1,4 +1,4 @@
-import React, { useState, useRef, useImperativeHandle, forwardRef } from "react";
+import React, { useState, useEffect, useRef, useImperativeHandle, forwardRef } from "react";
 import { View, TextInput, StyleSheet, Animated, Platform } from "react-native";
 import { useTVEventHandler } from "react-native";
 import { ThemedText } from "@/components/ThemedText";
@@ -19,27 +19,40 @@ interface APIConfigSectionProps {
 
 export interface APIConfigSectionRef {
   setInputValue: (value: string) => void;
+  getInputValue: () => string;
+  commitInputValue: () => string;
 }
 
 export const APIConfigSection = forwardRef<APIConfigSectionRef, APIConfigSectionProps>(
   ({ onChanged, onFocus, onBlur, onPress, hideDescription = false }, ref) => {
     const { apiBaseUrl, setApiBaseUrl, remoteInputEnabled } = useSettingsStore();
     const { serverUrl } = useRemoteControlStore();
+    const [draftUrl, setDraftUrl] = useState(apiBaseUrl);
     const [isInputFocused, setIsInputFocused] = useState(false);
     const [isSectionFocused, setIsSectionFocused] = useState(false);
     const inputRef = useRef<TextInput>(null);
     const inputAnimationStyle = useButtonAnimation(isSectionFocused, 1.01);
     const deviceType = useResponsiveLayout().deviceType;
 
+    // 載入設定完成或保存後（store 內的 apiBaseUrl 更新），同步回本地草稿
+    useEffect(() => {
+      setDraftUrl(apiBaseUrl);
+    }, [apiBaseUrl]);
+
     const handleUrlChange = (url: string) => {
-      setApiBaseUrl(url);
+      setDraftUrl(url); // 只改本地 draftUrl，不觸發全域 store
       onChanged();
     };
 
     useImperativeHandle(ref, () => ({
       setInputValue: (value: string) => {
-        setApiBaseUrl(value);
+        setDraftUrl(value);
         onChanged();
+      },
+      getInputValue: () => draftUrl,
+      commitInputValue: () => {
+        setApiBaseUrl(draftUrl);
+        return draftUrl;
       },
     }));
 
@@ -66,7 +79,7 @@ export const APIConfigSection = forwardRef<APIConfigSectionRef, APIConfigSection
     const handlePress = () => {
       inputRef.current?.focus();
       onPress?.();
-    }
+    };
 
     useTVEventHandler(handleTVEvent);
 
@@ -74,16 +87,17 @@ export const APIConfigSection = forwardRef<APIConfigSectionRef, APIConfigSection
       start: 0,
       end: 0,
     });
-    // 当用户手动移动光标或选中文本时，同步到 state（可选）
-    const onSelectionChange = ({
-      nativeEvent: { selection },
-    }: any) => {
-      setSelection(selection);
+
+    const onSelectionChange = ({ nativeEvent: { selection: nextSelection } }: any) => {
+      setSelection(nextSelection);
     };
 
     return (
-      <SettingsSection focusable onFocus={handleSectionFocus} onBlur={handleSectionBlur}
-        {...Platform.isTV || deviceType !== 'tv' ? undefined : { onPress: handlePress }}
+      <SettingsSection
+        focusable
+        onFocus={handleSectionFocus}
+        onBlur={handleSectionBlur}
+        {...(Platform.isTV || deviceType !== "tv" ? undefined : { onPress: handlePress })}
       >
         <View style={styles.inputContainer}>
           <View style={styles.titleContainer}>
@@ -96,27 +110,28 @@ export const APIConfigSection = forwardRef<APIConfigSectionRef, APIConfigSection
             <TextInput
               ref={inputRef}
               style={[styles.input, isInputFocused && styles.inputFocused]}
-              value={apiBaseUrl}
+              value={draftUrl}
               onChangeText={handleUrlChange}
               placeholder="输入服务器地址"
               placeholderTextColor="#888"
               autoCapitalize="none"
               autoCorrect={false}
+              returnKeyType="done"
+              blurOnSubmit={true}
+              onSubmitEditing={() => {
+                // 按鍵盤下一步/完成時只收起焦點，不觸發保存或 check API
+                inputRef.current?.blur();
+              }}
               onFocus={() => {
                 setIsInputFocused(true);
-                // 将光标移动到文本末尾
-                const end = apiBaseUrl.length;
+                const end = draftUrl.length;
                 setSelection({ start: end, end: end });
-                // 有时需要延迟一下，让系统先完成 focus 再设置 selection
-                //（在 Android 上更可靠）
                 setTimeout(() => {
-                  // 对于受控的 selection 已经生效，这里仅作保险
                   inputRef.current?.setNativeProps({ selection: { start: end, end: end } });
                 }, 0);
               }}
               selection={selection}
-              onSelectionChange={onSelectionChange} // 可选
-
+              onSelectionChange={onSelectionChange}
               onBlur={() => setIsInputFocused(false)}
             />
           </Animated.View>
