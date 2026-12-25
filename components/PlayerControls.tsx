@@ -1,8 +1,19 @@
 import React from "react";
 import { View, Text, StyleSheet, Pressable, useWindowDimensions } from "react-native";
-import { Pause, Play, SkipForward, List, Tv, ArrowDownToDot, ArrowUpFromDot, Gauge } from "lucide-react-native";
+import {
+  Pause,
+  Play,
+  SkipBack,
+  SkipForward,
+  List,
+  Tv,
+  ArrowDownToDot,
+  ArrowUpFromDot,
+  Gauge,
+} from "lucide-react-native";
 import { ThemedText } from "@/components/ThemedText";
 import { MediaButton } from "@/components/MediaButton";
+import { useEpisodeRemoteKeys } from "@/hooks/useEpisodeRemoteKeys";
 
 import usePlayerStore from "@/stores/playerStore";
 import useDetailStore from "@/stores/detailStore";
@@ -15,7 +26,7 @@ interface PlayerControlsProps {
 
 export const PlayerControls: React.FC<PlayerControlsProps> = ({ showControls, setShowControls }) => {
   const { width } = useWindowDimensions();
-  const isCompact = width < 850; // 手機與多數平板橫向寬度下適度縮小間距與左右安全邊距
+  const isCompact = width < 850;
 
   const {
     currentEpisodeIndex,
@@ -44,6 +55,8 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({ showControls, se
   const currentEpisodeTitle = currentEpisode?.title;
   const currentSource = resources.find((r) => r.source === detail?.source);
   const currentSourceName = currentSource?.source_name;
+
+  const hasPrevEpisode = currentEpisodeIndex > 0;
   const hasNextEpisode = currentEpisodeIndex < (episodes.length || 0) - 1;
 
   const formatTime = (milliseconds: number) => {
@@ -54,11 +67,27 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({ showControls, se
     return `${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`;
   };
 
+  const onPlayPrevEpisode = () => {
+    if (hasPrevEpisode) {
+      playEpisode(currentEpisodeIndex - 1);
+    }
+  };
+
   const onPlayNextEpisode = () => {
     if (hasNextEpisode) {
       playEpisode(currentEpisodeIndex + 1);
     }
   };
+
+  // 接上 TV 遙控器 / 媒體鍵切集（控制列顯示時不攔截上下鍵，避免干擾焦點）
+  useEpisodeRemoteKeys({
+    enabled: true,
+    isControlsVisible: showControls,
+    canPrev: hasPrevEpisode,
+    canNext: hasNextEpisode,
+    onPrevEpisode: onPlayPrevEpisode,
+    onNextEpisode: onPlayNextEpisode,
+  });
 
   const iconSize = isCompact ? 20 : 24;
 
@@ -113,6 +142,10 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({ showControls, se
         >
           <MediaButton onPress={setIntroEndTime} timeLabel={introEndTime ? formatTime(introEndTime) : undefined}>
             <ArrowDownToDot color="white" size={iconSize} />
+          </MediaButton>
+
+          <MediaButton onPress={onPlayPrevEpisode} disabled={!hasPrevEpisode}>
+            <SkipBack color={hasPrevEpisode ? "white" : "#666"} size={iconSize} />
           </MediaButton>
 
           <MediaButton onPress={togglePlayPause} hasTVPreferredFocus={showControls}>
@@ -218,7 +251,7 @@ const styles = StyleSheet.create({
     padding: 10,
     alignItems: "center",
     justifyContent: "center",
-    minWidth: 44, // Match TouchableOpacity default size for alignment
+    minWidth: 44,
   },
   resolutionText: {
     color: "white",

@@ -22,18 +22,25 @@ import { SeekingBar } from "@/components/SeekingBar";
 import VideoLoadingAnimation from "@/components/VideoLoadingAnimation";
 import useDetailStore from "@/stores/detailStore";
 import { useTVRemoteHandler } from "@/hooks/useTVRemoteHandler";
+import { useEpisodeRemoteKeys } from "@/hooks/useEpisodeRemoteKeys";
 import Toast from "react-native-toast-message";
 import usePlayerStore, { selectCurrentEpisode } from "@/stores/playerStore";
 import { useUIStore } from "@/stores/uiStore";
 import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
 import { useVideoHandlers } from "@/hooks/useVideoHandlers";
-import Logger from '@/utils/Logger';
+import Logger from "@/utils/Logger";
 
-const logger = Logger.withTag('PlayScreen');
+const logger = Logger.withTag("PlayScreen");
 
 // 优化的加载动画组件
 const LoadingContainer = memo(
-  ({ style, currentEpisode }: { style: any; currentEpisode: { url: string; title: string } | undefined }) => {
+  ({
+    style,
+    currentEpisode,
+  }: {
+    style: any;
+    currentEpisode: { url: string; title: string } | undefined;
+  }) => {
     logger.info(
       `[PERF] Video component NOT rendered - waiting for valid URL. currentEpisode: ${!!currentEpisode}, url: ${
         currentEpisode?.url ? "exists" : "missing"
@@ -112,20 +119,39 @@ export default function PlayScreen() {
   const {
     isLoading,
     showControls,
-    // showNextEpisodeOverlay,
+    currentEpisodeIndex,
+    episodes,
+    showEpisodeModal,
+    showSourceModal,
+    showSpeedModal,
     initialPosition,
     introEndTime,
     playbackRate,
     setVideoRef,
     handlePlaybackStatusUpdate,
     setShowControls,
-    // setShowNextEpisodeOverlay,
+    playEpisode,
     reset,
     loadVideo,
   } = usePlayerStore();
   const currentEpisode = usePlayerStore(selectCurrentEpisode);
   const showPlayerClock = useUIStore((state) => state.showPlayerClock);
 
+  const hasPrevEpisode = currentEpisodeIndex > 0;
+  const hasNextEpisode = currentEpisodeIndex < (episodes?.length || 0) - 1;
+  const isAnyModalOpen = Boolean(showEpisodeModal || showSourceModal || showSpeedModal);
+
+  const handlePrevEpisode = useCallback(() => {
+    if (hasPrevEpisode) {
+      playEpisode(currentEpisodeIndex - 1);
+    }
+  }, [hasPrevEpisode, playEpisode, currentEpisodeIndex]);
+
+  const handleNextEpisode = useCallback(() => {
+    if (hasNextEpisode) {
+      playEpisode(currentEpisodeIndex + 1);
+    }
+  }, [hasNextEpisode, playEpisode, currentEpisodeIndex]);
   // 使用Video事件处理hook
   const { videoProps } = useVideoHandlers({
     videoRef,
@@ -141,6 +167,14 @@ export default function PlayScreen() {
   // TV遥控器处理 - 总是调用hook，但根据设备类型决定是否使用结果
   const tvRemoteHandler = useTVRemoteHandler();
 
+  useEpisodeRemoteKeys({
+    enabled: Boolean(detail) && !isAnyModalOpen,
+    isControlsVisible: showControls,
+    canPrev: hasPrevEpisode,
+    canNext: hasNextEpisode,
+    onPrevEpisode: handlePrevEpisode,
+    onNextEpisode: handleNextEpisode,
+  });
   // 优化的动态样式 - 使用useMemo避免重复计算
   const dynamicStyles = useMemo(() => createResponsiveStyles(deviceType), [deviceType]);
 
