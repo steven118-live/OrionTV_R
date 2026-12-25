@@ -42,8 +42,8 @@ export default function SettingsScreen() {
   const [hasChanges, setHasChanges] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [currentFocusIndex, setCurrentFocusIndex] = useState(0);
-  const [currentSection, setCurrentSection] = useState<string | null>(null);
-
+  const [currentSection, setCurrentSection] = useState<string | null>("ui-header-hide");
+  const saveButtonRef = useRef<any>(null);
   const apiSectionRef = useRef<any>(null);
   const liveStreamSectionRef = useRef<any>(null);
 
